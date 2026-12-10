@@ -3,7 +3,7 @@
    φωνήματα ώστε να δουλεύει χωρίς ίντερνετ στο γραφείο.
    ───────────────────────────────────────────────────────────────────────────── */
 // Ανεβαίνει ΜΑΖΙ με το APP_VERSION στο js/version.js σε κάθε deploy.
-const VERSION = 'grafo-v29';
+const VERSION = 'grafo-v30';
 const CACHE = `synoida-${VERSION}`;
 
 const PHONEMES = ['a','e','i','o','v','gh','dh','z','th','k','l','m','n','ks','p','r','s','t','f','kh','ps'];
@@ -13,6 +13,7 @@ const ASSETS = [
   './',
   'index.html',
   'manifest.webmanifest',
+  'apple-touch-icon-v2.png',
   'css/tokens.css', 'css/base.css', 'css/components.css', 'css/app.css', 'css/celebration.css',
   'js/main.js', 'js/state.js', 'js/audio.js', 'js/feedback.js', 'js/session.js', 'js/palette.js', 'js/version.js', 'js/updates.js',
   'js/engine/surface.js', 'js/engine/input.js', 'js/engine/pencil.js',
@@ -21,6 +22,7 @@ const ASSETS = [
   'js/ui/dom.js', 'js/ui/settings.js', 'js/ui/approval.js', 'js/ui/picker.js',
   'brand_assets/fonts/Comfortaa.woff2', 'brand_assets/fonts/Inter.woff2',
   'brand_assets/logo/synoida-logo.webp', 'brand_assets/logo/synoida-icon-pwa.png',
+  'brand_assets/logo/synoida-32-v2.png', 'brand_assets/logo/synoida-192-v2.png',
   ...PHONEMES.map((p) => `sounds/${p}.wav`),
   ...NUMBER_SOUNDS,
 ];
