@@ -389,3 +389,5 @@ body:not(.is-home) .update-note { display: none; }
   .modebtn { flex: 1 1 30%; }
   .rail__actions .btn { flex: 1 1 22%; }
 }
+/* Μεγαλύτερο λογότυπο μέσα στο ύψος της μπάρας· σε στενό όρθιο iPad μένει μικρό. */
+@media (min-width: 800px) { .bar-logo { height: 52px; margin-block: -5px; } }
