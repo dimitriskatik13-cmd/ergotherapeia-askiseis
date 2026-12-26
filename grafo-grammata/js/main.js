@@ -39,8 +39,11 @@ function bootstrap() {
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
     use.setAttribute('href', '#' + name); svg.appendChild(use); return svg;
   }
-  const homeBtn = el('button', {class:'btn btn--home',type:'button',id:'home-button'}, [icon('ic-home'),'Αρχική']);
-  const gear = el('button', {class:'btn btn--settings',type:'button','aria-label':'Ρυθμίσεις'}, [icon('ic-sliders'),'Ρυθμίσεις']);
+  const label = (text) => el('span', {class:'btn-label'}, [text]);
+  // Κύματα στη θέση του ηχείου, μόνο όσο ακούγεται ο ήχος.
+  const waves = () => el('span', {class:'waves','aria-hidden':'true'}, Array.from({length:4}, () => el('u')));
+  const homeBtn = el('button', {class:'btn btn--home',type:'button',id:'home-button'}, [icon('ic-home'),label('Αρχική')]);
+  const gear = el('button', {class:'btn btn--settings',type:'button','aria-label':'Ρυθμίσεις'}, [icon('ic-sliders'),label('Ρυθμίσεις')]);
   // Ορατό μόνο όταν το δάχτυλο δεν γράφει, για να μη μοιάζει η οθόνη χαλασμένη.
   const penOnlyNote = el('span', {class:'toolbar-note',id:'pen-only-note'}, ['Μόνο Pencil']);
   const toolbar = el('nav', {class:'activity-toolbar','aria-label':'Πλοήγηση δραστηριότητας'}, [
@@ -59,7 +62,7 @@ function bootstrap() {
   const hint = el('div', { class: 'hint', id: 'hint', role: 'status', 'aria-live': 'polite' });
   // Μετά το «Μπράβο»: το παιδί συνεχίζει μόνο του, χωρίς να ψάχνει στο πλάι.
   const againBtn = el('button', { class: 'btn', type: 'button', id: 'paper-again' }, [icon('ic-refresh'), 'Ξανά']);
-  const nextPaperBtn = el('button', { class: 'btn', type: 'button', id: 'paper-next' }, ['Επόμενο', el('span', { 'aria-hidden': 'true' }, ['▶'])]);
+  const nextPaperBtn = el('button', { class: 'btn', type: 'button', id: 'paper-next' }, [icon('ic-next'), 'Επόμενο']);
   const repDots = el('div', { class: 'paper-reps', role: 'img' });
   const direction = buildDirectionNote();
   const paperActions = el('div', { class: 'paper-actions', id: 'paper-actions' }, [
@@ -70,20 +73,21 @@ function bootstrap() {
 
   // ── Rail (έλεγχοι θεραπευτή) ─────────────────────────────────────────────────
   const bigLetter = el('button', { class: 'rail__char', type: 'button', id: 'pick-letter', 'aria-haspopup': 'dialog' });
-  const prevBtn = el('button', { class: 'navbtn', 'aria-label': 'Προηγούμενο γράμμα' }, ['◀']);
-  const nextBtn = el('button', { class: 'navbtn', 'aria-label': 'Επόμενο γράμμα' }, ['▶']);
+  const prevBtn = el('button', { class: 'navbtn', 'aria-label': 'Προηγούμενο γράμμα' }, [icon('ic-prev')]);
+  const nextBtn = el('button', { class: 'navbtn', 'aria-label': 'Επόμενο γράμμα' }, [icon('ic-next')]);
   const letterRow = el('div', { class: 'rail__letterrow' }, [prevBtn, bigLetter, nextBtn]);
 
   const modesWrap = el('div', { class: 'rail__modes' });
+  const modeIcons = { demo: 'ic-play', trace: 'ic-path', free: 'ic-pencil' };
   const modeButtons = MODES.map((m) => {
-    const b = el('button', { class: 'modebtn', type: 'button', onclick: () => selectMode(m.value) }, [m.label]);
+    const b = el('button', { class: 'modebtn', type: 'button', onclick: () => selectMode(m.value) }, [icon(modeIcons[m.value]), m.label]);
     modesWrap.appendChild(b);
     return { ...m, btn: b };
   });
 
   const doneBtn = el('button', { class: 'btn btn--correct', type: 'button' }, [icon('ic-check'),'Ολοκλήρωση']);
   const clearBtn = el('button', { class: 'btn btn--soft', type: 'button' }, [icon('ic-refresh'),'Καθαρισμός']);
-  const phonBtn = el('button', { class: 'btn btn--listen', type: 'button' }, [icon('ic-speaker'),'Φώνημα']);
+  const phonBtn = el('button', { class: 'btn btn--listen', type: 'button' }, [icon('ic-speaker'),waves(),'Φώνημα']);
   const replayBtn = el('button', { class: 'btn btn--soft', type: 'button' }, [icon('ic-refresh'),'Επίδειξη ξανά']);
   const actions = el('div', { class: 'rail__actions' }, [doneBtn, clearBtn, phonBtn, replayBtn]);
 
@@ -91,14 +95,14 @@ function bootstrap() {
 
   const stage = el('main', { class: 'stage' }, [rail, el('div', { class: 'paper-wrap' }, [paper])]);
 
-  const lettersChoice = el('button', {class:'menu-choice',type:'button',id:'choose-letters','aria-pressed':'false'}, ['Γράμματα']);
-  const numbersChoice = el('button', {class:'menu-choice',type:'button',id:'choose-numbers','aria-pressed':'false'}, ['Αριθμοί']);
+  const lettersChoice = el('button', {class:'menu-choice',type:'button',id:'choose-letters','aria-pressed':'false'}, [el('span',{class:'menu-petal','aria-hidden':'true'},['α']),'Γράμματα']);
+  const numbersChoice = el('button', {class:'menu-choice',type:'button',id:'choose-numbers','aria-pressed':'false'}, [el('span',{class:'menu-petal','aria-hidden':'true'},['1']),'Αριθμοί']);
   let selectedActivity = null;
   const startBtn = el('button', {class:'btn menu-start',type:'button',id:'start-activity'}, ['Ξεκίνα']);
   startBtn.disabled = true;
   const home = el('section', {class:'home-menu',id:'home-screen','aria-labelledby':'home-title'}, [
     el('h1', {id:'home-title',tabindex:'-1'}, ['Γράφω Γράμματα']),
-    el('p', {class:'home-menu__label'}, ['ΕΠΙΛΕΞΕ ΔΡΑΣΤΗΡΙΟΤΗΤΑ']),
+    el('p', {class:'home-menu__label'}, ['Επίλεξε δραστηριότητα']),
     el('div', {class:'home-menu__choices',role:'group','aria-label':'Δραστηριότητα'}, [lettersChoice,numbersChoice]),
     startBtn,
   ]);
@@ -110,6 +114,13 @@ function bootstrap() {
 
   // ── Σύνδεση engine ───────────────────────────────────────────────────────────
   const phonemes = new Phonemes('sounds/');
+  // Πολύ σύντομοι ήχοι κρατούν τα κύματα λίγο παραπάνω, ώστε να προλάβουν να φανούν.
+  let wavesSince = 0, wavesTimer = null;
+  phonemes.onPlaying = (on) => {
+    clearTimeout(wavesTimer);
+    if (on) { wavesSince = performance.now(); phonBtn.classList.add('talking'); return; }
+    wavesTimer = setTimeout(() => phonBtn.classList.remove('talking'), Math.max(0, 450 - (performance.now() - wavesSince)));
+  };
   const feedback = new Feedback(null, hint); // surface μπαίνει μετά
   const session = new Session(paper, phonemes, hint, feedback);
   feedback.surface = session.surface;        // ο feedback χρειάζεται το ίδιο surface
@@ -206,7 +217,7 @@ function bootstrap() {
     penOnlyNote.hidden = !data.penOnly;
     prevBtn.setAttribute('aria-label', isNumber ? 'Προηγούμενος αριθμός' : 'Προηγούμενο γράμμα');
     nextBtn.setAttribute('aria-label', isNumber ? 'Επόμενος αριθμός' : 'Επόμενο γράμμα');
-    phonBtn.replaceChildren(icon('ic-speaker'), document.createTextNode(isNumber ? 'Άκουσε' : 'Φώνημα'));
+    phonBtn.replaceChildren(icon('ic-speaker'), waves(), document.createTextNode(isNumber ? 'Άκουσε' : 'Φώνημα'));
     modeButtons.forEach((m) => {
       m.btn.classList.toggle('is-active', m.value === data.mode);
       m.btn.setAttribute('aria-pressed', String(m.value === data.mode));
@@ -270,6 +281,8 @@ function bootstrap() {
   numbersChoice.addEventListener('click', () => selectActivity('numbers'));
   startBtn.addEventListener('click', () => { if (selectedActivity) openActivity(selectedActivity); });
   homeBtn.addEventListener('click', showHome);
+  // Το Safari δείχνει το πάτημα (:active) μόνο όταν υπάρχει ακροατής αφής.
+  document.addEventListener('touchstart', () => {}, { passive: true });
 
   // αρχικό: εξασφάλισε έγκυρο currentChar για το τρέχον case/target
   const params = new URLSearchParams(location.search);

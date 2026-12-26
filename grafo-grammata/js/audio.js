@@ -16,6 +16,7 @@ export class Phonemes {
     this._source = null;
     this._activeElement = null;
     this._resume = null;
+    this.onPlaying = null;      // (true|false) όταν αρχίζει ή τελειώνει ο ήχος
     this.useWebAudio = typeof (window.AudioContext || window.webkitAudioContext) === 'function';
   }
 
@@ -117,6 +118,7 @@ export class Phonemes {
     this._source = null;
     this._activeElement?.pause?.();
     this._activeElement = null;
+    this.onPlaying?.(false);
   }
 
   /** Cancel pending playback and active sound when the exercise is reset. */
@@ -155,12 +157,15 @@ export class Phonemes {
         src.connect(gain).connect(this.ctx.destination);
         src.start(0);
         this._source = src;
-        src.onended = () => { if (this._source === src) this._source = null; };
+        src.onended = () => { if (this._source === src) { this._source = null; this.onPlaying?.(false); } };
+        this.onPlaying?.(true);
       } else {
         element = this._audioElement(key);
         this._activeElement = element;
         element.currentTime = 0;
+        element.onended = () => { if (this._activeElement === element) this.onPlaying?.(false); };
         await element.play();
+        if (request === this._playRequest) this.onPlaying?.(true);
       }
       return request === this._playRequest;
     } catch (e) {
