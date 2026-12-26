@@ -45,7 +45,7 @@ function bootstrap() {
   const penOnlyNote = el('span', {class:'toolbar-note',id:'pen-only-note'}, ['Μόνο Pencil']);
   const toolbar = el('nav', {class:'activity-toolbar','aria-label':'Πλοήγηση δραστηριότητας'}, [
     el('div', {class:'toolbar-start'}, [homeBtn,gear]),
-    el('img', {class:'bar-logo',src:'brand_assets/logo/synoida-logo.webp',alt:'σύνοιδα'}),
+    el('img', {class:'bar-logo',src:'brand_assets/logo/synoida-apps-logo.webp',alt:'σύνοιδα apps'}),
     el('div', {class:'toolbar-end'}, [penOnlyNote]),
   ]);
 

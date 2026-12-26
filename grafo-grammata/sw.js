@@ -3,7 +3,7 @@
    φωνήματα ώστε να δουλεύει χωρίς ίντερνετ στο γραφείο.
    ───────────────────────────────────────────────────────────────────────────── */
 // Ανεβαίνει ΜΑΖΙ με το APP_VERSION στο js/version.js σε κάθε deploy.
-const VERSION = 'grafo-v34';
+const VERSION = 'grafo-v35';
 const CACHE = `synoida-${VERSION}`;
 
 const PHONEMES = ['a','e','i','o','v','gh','dh','z','th','k','l','m','n','ks','p','r','s','t','f','kh','ps'];
@@ -21,7 +21,7 @@ const ASSETS = [
   'js/letters/_dsl.js', 'js/letters/lower.js', 'js/letters/upper.js', 'js/letters/numbers.js', 'js/letters/index.js',
   'js/ui/dom.js', 'js/ui/settings.js', 'js/ui/approval.js', 'js/ui/picker.js', 'js/ui/direction-note.js',
   'brand_assets/fonts/Comfortaa.woff2', 'brand_assets/fonts/Inter.woff2',
-  'brand_assets/logo/synoida-logo.webp', 'brand_assets/logo/synoida-icon-pwa.png',
+  'brand_assets/logo/synoida-apps-logo.webp', 'brand_assets/logo/synoida-icon-pwa.png',
   'brand_assets/logo/synoida-32-v2.png', 'brand_assets/logo/synoida-192-v2.png',
   ...PHONEMES.map((p) => `sounds/${p}.wav`),
   ...NUMBER_SOUNDS,
