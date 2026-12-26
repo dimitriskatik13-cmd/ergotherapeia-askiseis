@@ -26,7 +26,7 @@ test('reset returns every preference to its default but stays on the same screen
     store.resetPreferences();
     const expected = { ...DEFAULTS, case: 'upper', currentChar: 'Κ', mode: 'free' };
     assert.deepEqual(store.all(), expected);
-    assert.deepEqual(saved.at(-1), expected);
+    assert.deepEqual(saved.at(-1), { ...expected, version: 2 });
     assert.equal(patches.length, 1);
   } finally { delete globalThis.localStorage; }
 });

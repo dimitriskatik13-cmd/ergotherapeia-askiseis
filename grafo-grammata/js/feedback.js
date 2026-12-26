@@ -86,16 +86,30 @@ export class Feedback {
   celebrate(letter, strokes) {
     this.stop();
     this.showCompleted(letter, strokes);
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this._preview.classList.add('is-new');
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,colors=['#8DC63F','#00AEEF','#F7941D','#ED1C24'];
     const layer=document.createElement('div');layer.className='success-celebration'+(reduced?' reduced':'');
     layer.setAttribute('role','status');layer.setAttribute('aria-live','polite');
-    layer.innerHTML='<span class="success-burst"></span><div class="success-emblem"><span class="success-ring"></span><span class="success-ring ring-2"></span><span class="success-star star-left"></span><span class="success-star star-right"></span><span class="success-star star-top"></span><span class="success-star star-bottom-left"></span><span class="success-star star-bottom-right"></span><span class="success-check" aria-hidden="true">✓</span><strong>Μπράβο!</strong></div>';
-    if(!reduced){const colors=['#8DC63F','#ED1C24','#00AEEF','#F7941D'],count=44;for(let i=0;i<count;i++){
-      const wave=i%2,piece=document.createElement('i');piece.className='success-confetti'+(i%3===0?' round':'')+(i%5===0?' big':'');
-      const angle=Math.PI*2*i/count+(wave?0.14:0),reach=(wave?150:220)+(i%4)*38;
-      piece.style.setProperty('--dx',Math.round(Math.cos(angle)*reach)+'px');piece.style.setProperty('--dy',Math.round(Math.sin(angle)*reach)+'px');piece.style.setProperty('--turn',(i%2?-1:1)*(160+i*23)+'deg');piece.style.setProperty('--delay',(wave*110+(i%3)*30)+'ms');piece.style.background=colors[i%4];layer.append(piece);
-    }}
-    document.body.append(layer);this._layer=layer;
+    layer.innerHTML='<span class="success-text">Μπράβο!</span><div class="success-emblem" aria-hidden="true"><span class="success-check"><svg viewBox="0 0 24 24"><path d="m5.5 12.5 4.3 4.3L18.5 8"/></svg></span><strong></strong></div>';
+    [...'Μπράβο!'].forEach((letter,i)=>{const span=document.createElement('span');span.textContent=letter;span.style.color=colors[i%4];span.style.setProperty('--i',i);layer.querySelector('strong').append(span);});
+    document.body.append(layer);
+    // Στον άδειο χώρο του χαρτιού: αριστερά από την ολοκληρωμένη γραφή, στο κινητό πάνω από αυτήν.
+    const paper=this.surface.el.getBoundingClientRect(),shown=this._preview.getBoundingClientRect(),phone=innerWidth<=600;
+    const right=phone?paper.right:shown.left,width=right-paper.left,clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+    layer.style.setProperty('--x',Math.round(paper.left+width/2)+'px');
+    layer.style.setProperty('--y',Math.round(paper.top+paper.height*(phone?.28:.5))+'px');
+    // Κομφετί από τις δύο κάτω γωνίες του χαρτιού, πάντα κάτω από τη λέξη και αριστερά από τη γραφή.
+    const side=width/2-24,base=paper.top+paper.height*.95,word=layer.querySelector('.success-emblem').offsetHeight/2;
+    const rise=clamp(base-(paper.top+paper.height/2+word)-30,0,340);
+    if(!reduced&&!phone&&rise>90)for(let i=0;i<40;i++){
+      const mirror=i%2,step=(i*7)%20,piece=document.createElement('i'),bit=document.createElement('b');
+      piece.style.left=(mirror?right-24:paper.left+24)+'px';piece.style.top=base+'px';
+      piece.style.setProperty('--dx',(mirror?-1:1)*Math.round(step/19*side)+'px');
+      bit.className=i%3===0?'round':i%5===0?'big':'';bit.style.background=colors[((i>>1)+(i>>3))%4];
+      bit.style.setProperty('--up',-Math.round(rise*(.45+((i*11)%20)*.03))+'px');bit.style.setProperty('--turn',(mirror?-1:1)*(200+i*17)+'deg');
+      piece.style.setProperty('--delay',120+(i%8)*28+'ms');piece.append(bit);layer.prepend(piece);
+    }
+    this._layer=layer;
     this._rewardTimer=setTimeout(()=>{layer.remove();if(this._layer===layer)this._layer=null;this._rewardTimer=null;},2000);
   }
 

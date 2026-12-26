@@ -46,27 +46,53 @@ function slider(label, lo, hi, getValue, onInput, fmt) {
   function toUnit(x) { return Math.max(0, Math.min(1, x)); }
 }
 
-function toggle(label, getValue, onToggle) {
+function toggle(label, desc, symbol, getValue, onToggle) {
   const id = settingId(label);
   const btn = el('button', { class: 'switch', type: 'button', role: 'switch', id, 'aria-label': label });
-  const knob = el('span', { class: 'switch__knob' });
-  btn.appendChild(knob);
+  btn.appendChild(el('span', { class: 'switch__knob' }));
+  const row = el('div', { class: 'field field--row' }, [
+    el('span', { class: 'opt-icon', 'aria-hidden': 'true' }, [symbol]),
+    el('label', { class: 'field__text', for: id }, [el('span', { class: 'field__label' }, [label]), el('span', { class: 'field__desc' }, [desc])]),
+    btn,
+  ]);
   const sync = () => {
     btn.classList.toggle('is-on', !!getValue());
+    row.classList.toggle('is-on', !!getValue());
     btn.setAttribute('aria-checked', String(!!getValue()));
   };
   btn.addEventListener('click', () => { onToggle(!getValue()); sync(); });
   sync();
-  return el('div', { class: 'field field--row' }, [el('label', { class: 'field__label', for: id }, [label]), btn]);
+  return row;
 }
 
-export function buildSettings({ store, onOpenApproval }) {
+/** Ομάδα ρυθμίσεων: τίτλος και λευκή κάρτα. */
+function group(title, fields) {
+  return el('section', { class: 'set-group', 'aria-label': title }, [
+    el('h3', { class: 'set-group__title' }, [title]), el('div', { class: 'set-card' }, fields),
+  ]);
+}
+
+export function buildSettings({ store, icon, onOpenApproval }) {
   const panel = el('aside', { class: 'panel', id: 'panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'settings-title', 'aria-hidden': 'true', tabindex: '-1' });
   const backdrop = el('button', {class:'settings-backdrop',type:'button','aria-label':'Κλείσιμο ρυθμίσεων',tabindex:'-1'});
   backdrop.hidden = true;
   backdrop.addEventListener('click', close);
   const inner = el('div', { class: 'panel__inner' });
-  panel.appendChild(inner);
+  const resetBtn = el('button', {
+    class: 'reset-settings', type: 'button', id: 'settings-reset',
+    onclick: () => { store.resetPreferences(); rebuild(); doneBtn.focus({ preventScroll: true }); },
+  }, [icon('ic-refresh'), 'Επαναφορά']);
+  const doneBtn = el('button', { class: 'btn btn--correct', type: 'button', id: 'settings-done', onclick: () => close() }, [icon('ic-check'), 'Έτοιμο']);
+  panel.append(
+    el('div', { class: 'panel__head' }, [
+      el('h2', { class: 'panel__title', id: 'settings-title' }, [icon('ic-sliders'), 'Ρυθμίσεις θεραπευτή']),
+      el('button', { class: 'icon-btn', id: 'settings-close', type: 'button', 'aria-label': 'Κλείσιμο', onclick: () => close() }, ['✕']),
+    ]),
+    inner,
+    el('div', { class: 'panel__foot' }, [resetBtn, doneBtn]),
+  );
+  const syncReset = () => { resetBtn.disabled = store.isDefault(); };
+  store.subscribe(syncReset);
   const focus = modalFocus(panel, { close, initialFocus: () => panel.querySelector('.icon-btn'), exempt: [backdrop] });
 
   function rebuild() {
@@ -75,13 +101,10 @@ export function buildSettings({ store, onOpenApproval }) {
     clear(inner);
     const s = store.all();
 
-    inner.appendChild(el('div', { class: 'panel__head' }, [
-      el('h2', { class: 'panel__title', id: 'settings-title' }, ['Ρυθμίσεις θεραπευτή']),
-      el('button', { class: 'icon-btn', id: 'settings-close', 'aria-label': 'Κλείσιμο', onclick: () => close() }, ['✕']),
-    ]));
+    const isNum = s.case === 'numbers';
 
     // The home menu selects letters or numbers; letter settings select case.
-    if (s.case !== 'numbers') inner.appendChild(segmented('Σετ',
+    const caseField = isNum ? [] : [segmented('Σετ',
       [{ label: 'Πεζά', value: 'lower' }, { label: 'Κεφαλαία', value: 'upper' }],
       () => store.get('case'),
       (v) => {
@@ -89,73 +112,50 @@ export function buildSettings({ store, onOpenApproval }) {
         const first = lettersByCase(v)[0].char;
         store.update({ case: v, targetLetters: null, currentChar: first });
         rebuild();
-      }));
-
-    // Στοχευμένα γράμματα
-    inner.appendChild(buildLetterChips(store));
-
-    // Αυστηρότητα
-    inner.appendChild(slider(s.case === 'numbers' ? 'Αυστηρότητα ελέγχου' : 'Ακρίβεια σχήματος', 'Χαλαρό', 'Αυστηρό',
-      () => store.get('strictness'), (v) => store.set('strictness', v)));
-
-    // Επαναλήψεις ανά γράμμα (κουκκίδες στο χαρτί μετά το «Μπράβο»)
-    inner.appendChild(segmented(s.case === 'numbers' ? 'Επαναλήψεις ανά αριθμό' : 'Επαναλήψεις ανά γράμμα',
-      [{ label: '1', value: 1 }, { label: '3', value: 3 }, { label: '5', value: 5 }],
-      () => store.get('reps'), (v) => store.set('reps', v)));
-
-    inner.appendChild(el('div', { class: 'panel__sep' }, ['Διαβάθμιση']));
-
-    // Πάχος
-    inner.appendChild(slider('Πάχος γραμμής', 'Λεπτό', 'Παχύ',
-      () => (store.get('penWidth') - 0.008) / (0.034 - 0.008),
-      (v) => store.set('penWidth', 0.008 + v * (0.034 - 0.008))));
-
-    // Πίεση
-    inner.appendChild(toggle('Απόκριση πίεσης (Pencil)',
-      () => store.get('pressure'), (v) => store.set('pressure', v)));
-
-    // Μόνο Pencil (απόρριψη παλάμης)
-    inner.appendChild(toggle('Μόνο Pencil (απόρριψη παλάμης)',
-      () => store.get('penOnly'), (v) => store.set('penOnly', v)));
-    inner.appendChild(el('p', { class: 'hintnote' }, [
-      'Όταν είναι ενεργό, γράφει ΜΟΝΟ το Apple Pencil — το χέρι/δάχτυλο δεν αφήνει σημάδι. ',
-      'Και χωρίς αυτό, το Pencil έχει πάντα προτεραιότητα από την παλάμη.',
+      })];
+    inner.appendChild(group(isNum ? 'Αριθμοί' : 'Γράμματα', [
+      ...caseField,
+      buildLetterChips(store),
+      segmented(isNum ? 'Επαναλήψεις ανά αριθμό' : 'Επαναλήψεις ανά γράμμα',
+        [{ label: '1', value: 1 }, { label: '3', value: 3 }, { label: '5', value: 5 }],
+        () => store.get('reps'), (v) => store.set('reps', v)),
     ]));
 
-    // Μέγεθος (ελάχιστο ≈ κανονικό γράμμα σε τετράδιο Α5)
-    inner.appendChild(slider('Μέγεθος γράμματος', 'Τετράδιο Α5', 'Μεγάλο',
-      () => store.get('letterSize'), (v) => store.set('letterSize', v)));
-
-    // Γραμμές τετραδίου
-    inner.appendChild(segmented('Γραμμές τετραδίου',
-      [{ label: 'Καμία', value: 'none' }, { label: 'Απλή', value: 'single' }, { label: 'Διπλή', value: 'double' }],
-      () => store.get('lines'), (v) => store.set('lines', v)));
-
-    // Ταχύτητα επίδειξης
-    inner.appendChild(slider('Ταχύτητα επίδειξης', 'Αργή', 'Γρήγορη',
-      () => store.get('animSpeed'), (v) => store.set('animSpeed', v)));
-
-    inner.appendChild(el('div', { class: 'panel__sep' }, ['Εργονομία']));
-
-    // Χέρι
-    inner.appendChild(segmented('Χέρι',
-      [{ label: 'Δεξί', value: 'right' }, { label: 'Αριστερό', value: 'left' }],
-      () => store.get('hand'), (v) => store.set('hand', v)));
-
-    // Έγκριση φοράς
-    inner.appendChild(el('button', {
-      class: 'btn btn--ghost btn--block', type: 'button', onclick: () => { close(); onOpenApproval(); },
-    }, ['🔎 Έγκριση φοράς (προεπισκόπηση)']));
-
-    // Επαναφορά: κοινόχρηστο iPad, επόμενος θεραπευτής
-    inner.appendChild(el('button', {
-      class: 'btn btn--ghost btn--block panel__reset', type: 'button', id: 'settings-reset',
-      onclick: () => { store.resetPreferences(); rebuild(); },
-    }, ['Επαναφορά ρυθμίσεων']));
-
-    inner.appendChild(el('p', { class: 'hintnote hintnote--muted' }, [
-      `Δεν αποθηκεύεται κανένα δεδομένο παιδιού. Οι ρυθμίσεις μένουν τοπικά στη συσκευή.`,
+    // Μέγεθος: το ελάχιστο ≈ κανονικό γράμμα σε τετράδιο Α5.
+    inner.appendChild(group('Δυσκολία', [
+      slider(isNum ? 'Αυστηρότητα ελέγχου' : 'Ακρίβεια σχήματος', 'Χαλαρή', 'Αυστηρή',
+        () => store.get('strictness'), (v) => store.set('strictness', v)),
+      slider(isNum ? 'Μέγεθος αριθμού' : 'Μέγεθος γράμματος', 'Τετράδιο Α5', 'Μεγάλο',
+        () => store.get('letterSize'), (v) => store.set('letterSize', v)),
+      segmented('Γραμμές τετραδίου',
+        [{ label: 'Καμία', value: 'none' }, { label: 'Απλή', value: 'single' }, { label: 'Διπλή', value: 'double' }],
+        () => store.get('lines'), (v) => store.set('lines', v)),
+      slider('Πάχος γραμμής', 'Λεπτό', 'Παχύ',
+        () => (store.get('penWidth') - 0.008) / (0.034 - 0.008),
+        (v) => store.set('penWidth', 0.008 + v * (0.034 - 0.008))),
+      slider('Ταχύτητα επίδειξης', 'Αργή', 'Γρήγορη',
+        () => store.get('animSpeed'), (v) => store.set('animSpeed', v)),
     ]));
+
+    inner.appendChild(group('Χέρι και Pencil', [
+      segmented('Χέρι γραφής',
+        [{ label: 'Αριστερό', value: 'left' }, { label: 'Δεξί', value: 'right' }],
+        () => store.get('hand'), (v) => store.set('hand', v)),
+      toggle('Μόνο Pencil', 'Το δάχτυλο και η παλάμη δεν αφήνουν σημάδι.', icon('ic-pencil'),
+        () => store.get('penOnly'), (v) => store.set('penOnly', v)),
+      toggle('Απόκριση πίεσης', 'Η γραμμή παχαίνει όταν το παιδί πιέζει το Pencil.', icon('ic-weight'),
+        () => store.get('pressure'), (v) => store.set('pressure', v)),
+    ]));
+
+    inner.appendChild(group('Για τον θεραπευτή', [
+      el('div', { class: 'field field--row' }, [
+        el('span', { class: 'field__text' }, [el('span', { class: 'field__label' }, ['Φορά γραφής']), el('span', { class: 'field__desc' }, ['Προεπισκόπηση για όλα τα γράμματα και τους αριθμούς.'])]),
+        el('button', { class: 'btn btn--ghost', type: 'button', id: 'open-approval', onclick: () => { close(); onOpenApproval(); } }, ['Άνοιγμα']),
+      ]),
+    ]));
+
+    inner.appendChild(el('p', { class: 'hintnote' }, ['Δεν αποθηκεύεται κανένα δεδομένο παιδιού. Οι ρυθμίσεις μένουν στη συσκευή.']));
+    syncReset();
     if (restoreId) (document.getElementById(restoreId) || panel.querySelector('.icon-btn')).focus({ preventScroll: true });
     inner.scrollTop = scrollTop;
   }

@@ -32,6 +32,9 @@ const CLOSED_GAP = 0.05, WIDEST_TOLERANCE = 0.085, MIN_OWN_SHARE = 0.5, OWN_MARG
 // as written only when the part that is its own has been written too.
 const OWN_NEED = 0.7, MIN_OWN_SAMPLES = 6;
 const LIFT_REACH = 1.5;
+// Numbers: a touch that adds less than this share of the expected stroke was
+// written elsewhere or backwards, so its ink fades like a rejected letter.
+const MIN_TOUCH_GAIN = 0.2;
 
 function resample(points, n) {
   const total = pathLength(points);
@@ -147,6 +150,16 @@ export class Tracer {
     this.arms = s.arms.slice();
   }
   get totalStrokes() { return this.samples.length; }
+  /** Η γραμμή που περιμένει ο έλεγχος. */
+  get missing() { return this.done ? -1 : this.active; }
+  /** Το άγγιγμα δεν πρόσφερε τίποτα στη σειρά που ζητάμε: η μελάνη του δεν μετρά. */
+  _earned() {
+    const from = this.touchBase;
+    if (!from || this.active !== from.active) return true;
+    const i = this.active, resumed = this.arms[i] === from.arms;
+    if (resumed && this.progress[i] > from.progress) return true;
+    return this.coverage(i) - (resumed ? from.coverage : 0) >= MIN_TOUCH_GAIN;
+  }
   coverage(i) { return this.covered[i].filter(Boolean).length / this.covered[i].length; }
   _dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
   _hint(type) {
@@ -157,6 +170,7 @@ export class Tracer {
   beginTouch(pt) {
     if (this.done) return null;
     this.issue = null; this.touchAllowed = false; this.lastPointer = {...pt};
+    this.touchBase = { active: this.active, progress: this.progress[this.active], coverage: this.coverage(this.active), arms: this.arms[this.active] };
     const i = this.active, st = this.samples[i], p = this.progress[i];
     this.travelPoint[i] = {...pt};
     // Resume wins at self-intersections: the same position can be both the
@@ -273,10 +287,18 @@ export class Tracer {
       this.active += 1; this.awaitStart = true;
       return {type:'stroke-done',next:this.active};
     }
+    const stray = !this._earned();
     if (this.travel[this.active] > pathLength(this.samples[this.active]) * this.maxTravelRatio) {
-      return {type:'shape',msg:'Πάμε ξανά κοντά στο σχήμα του γράμματος 🙂'};
+      return {type:'shape',stray,msg:'Πάμε ξανά κοντά στο σχήμα του γράμματος 🙂'};
     }
-    if (this.issue) return this._hint(this.issue);
+    if (this.issue) {
+      // Whatever a faded touch marked near the dot goes with its ink.
+      if (stray && this.arms[this.active] !== this.touchBase.arms) {
+        const i = this.active;
+        this.progress[i] = -1; this.travel[i] = 0; this.covered[i].fill(false); this.lastAccepted[i] = null; this.awaitStart = true;
+      }
+      return {...this._hint(this.issue),stray};
+    }
     if (this.awaitStart) return null;
     return {type:'partial',msg:'Συνέχισε προς το βελάκι μέχρι το τέλος 🙂'};
   }
@@ -388,6 +410,11 @@ class ShapeTracer {
   }
   get totalStrokes() { return this.samples.length; }
   get active() { return this.samples.findIndex((_, i) => this.coverage(i) < this.coverNeed); }
+  /** Η πρώτη γραμμή που λείπει, ή -1 όταν το σχήμα έχει καλυφθεί. Μετά από απόρριψη ξεκινά η πρώτη. */
+  get missing() {
+    if (this.done) return -1;
+    return this.retry ? 0 : this.samples.findIndex((_, i) => this.coverage(i) < this.coverNeed || !this._ownWritten(i));
+  }
   get progress() { return this.counts.map(count => count - 1); }
   coverage(i) { return this.counts[i] / this.coreSize[i]; }
   _ownWritten(i) {

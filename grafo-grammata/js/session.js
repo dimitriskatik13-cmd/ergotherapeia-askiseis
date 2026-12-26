@@ -8,9 +8,11 @@ import { InputController } from './engine/input.js';
 import { Pencil } from './engine/pencil.js';
 import { Tracer } from './engine/tracer.js';
 import { Animator } from './engine/animator.js';
-import { renderGuide, letterContentBottom } from './engine/guide.js';
+import { renderGuide, letterContentBottom, letterContentCenter, drawStrokeHelp } from './engine/guide.js';
 
 const INK_COLOR = '#3a3f45';
+const STALE_COLOR = '#c8c9cb'; // το INK_COLOR στο 28%, όπως το .has-stale-ink
+const HELP_AFTER_MS = 5000;    // παύση χωρίς γραφή
 
 export class Session {
   constructor(container, phonemes, hintEl, feedback) {
@@ -36,6 +38,9 @@ export class Session {
     this._inkSnap = null;
     this._inkStale = false;   // η προσπάθεια απορρίφθηκε: η μελάνη της δεν μετρά πια
     this._armsSeen = null;
+    this._helpTimer = null;
+    this._helpStroke = null;  // η γραμμή που φωτίζεται ως βοήθεια
+    this._quietUntil = 0;
     this.surface.onResize(() => this._redrawAll());
   }
 
@@ -83,7 +88,7 @@ export class Session {
     this._audioAttempt = (this._audioAttempt || 0) + 1;
     this.phonemes.stop?.();
     this._stopAnim();
-    this.surface.setContentBottom(letterContentBottom(this.letter));
+    this.surface.setContent(letterContentBottom(this.letter), letterContentCenter(this.letter));
     this.surface.clear('ink');
     this.feedback.stop();
     this.feedback.clearHint();
@@ -98,7 +103,9 @@ export class Session {
     this.tracer = tracerActive ? new Tracer(this.letter, this.settings.strictness) : null;
     if (this.tracer) this.tracer.setToleranceFloor(12 / this.surface.map.side);
 
+    this._hideHelp();
     this._redrawGuide();
+    this._armHelp();
 
     if (this.mode === 'demo') {
       this.input.disable();
@@ -124,12 +131,47 @@ export class Session {
       level: this._effectiveLevel(),
       lines: this.settings.lines,
     });
+    this._drawHelp();
   }
+
+  // ── Βοήθεια που φαίνεται ───────────────────────────────────────────────────
+  // Στο λάθος, ή μετά από παύση, φωτίζεται η γραμμή που λείπει με τον αριθμό της.
+  // Φεύγει μόλις ξαναγράψει το παιδί. Μόνο στο «Ακολούθησε».
+  _armHelp() {
+    clearTimeout(this._helpTimer);
+    if (!this.tracer || this.completed) return;
+    this._helpTimer = setTimeout(() => this._showHelp(), HELP_AFTER_MS);
+    this._helpTimer.unref?.();   // μόνο στα τεστ (Node)
+  }
+  _showHelp() {
+    clearTimeout(this._helpTimer);
+    if (!this.tracer || this.completed || this.pencil) return;
+    const missing = this.tracer.missing;
+    this._helpStroke = missing >= 0 ? missing : null;
+    this._drawHelp();
+  }
+  _hideHelp() {
+    clearTimeout(this._helpTimer);
+    if (this._helpStroke == null) return;
+    this._helpStroke = null;
+    this._drawHelp();
+  }
+  _drawHelp() {
+    const layer = this.surface.layers?.help;
+    if (!layer) return;
+    this.surface.clear('help');
+    layer.classList.toggle('is-on', this._helpStroke != null);
+    if (this._helpStroke != null) drawStrokeHelp(this.surface.ctx('help'), this.letter, this.surface.map, this._helpStroke);
+  }
+
+  /** Μετά από κουμπί πάνω στο χαρτί: το δεύτερο πάτημα ενός διπλού δεν αφήνει τελεία. */
+  ignoreStrayTap() { this._quietUntil = performance.now() + 400; }
 
   _redrawInk() {
     this.surface.clear('ink');
+    const ctx = this.surface.ctx('ink');
     for (const stroke of this.inkHistory || []) {
-      const pen = new Pencil(this.surface.ctx('ink'), this.surface.map, stroke.opts);
+      const pen = new Pencil(ctx, this.surface.map, stroke.stale ? { ...stroke.opts, color: STALE_COLOR } : stroke.opts);
       pen.begin(stroke.points[0]);
       pen.extend(stroke.points.slice(1));
       pen.end();
@@ -155,7 +197,8 @@ export class Session {
 
   // ── Input → Pencil + Tracer ────────────────────────────────────────────────
   _down(p) {
-    if (this.completed) return;
+    if (this.completed || performance.now() < this._quietUntil) return;
+    this._hideHelp();
     // Στιγμιότυπο ΠΡΙΝ την πινελιά — αν αποδειχθεί «παλάμη» (έρθει Pencil ή
     // pointercancel), αναιρείται πλήρως: μελάνη ΚΑΙ πρόοδος ιχνηλάτησης.
     this._tracerSnap = this.tracer ? this.tracer.snapshot() : null;
@@ -166,6 +209,9 @@ export class Session {
       this.inkHistory = [];
       this.surface.clear('ink');
       this._setInkStale(false);
+    } else if (this.inkHistory.some((stroke) => stroke.stale)) {
+      this.inkHistory = this.inkHistory.filter((stroke) => !stroke.stale);
+      this._redrawInk();
     }
     let hint = null;
     if (this.tracer) {
@@ -215,7 +261,10 @@ export class Session {
       if (r && r.type === 'complete') this._completeInternal();
       else {
         if (r && r.restart) this._setInkStale(true);
-        if (r && r.msg) this.feedback.hint(r.msg);
+        // Αριθμοί: γραμμή ανάποδα ή αλλού δεν μετρά, άρα ξεθωριάζει. Οι σωστές μένουν σκούρες.
+        if (r && r.stray && finished) { finished.stale = true; this._redrawInk(); }
+        if (r && r.msg) { this.feedback.hint(r.msg); this._showHelp(); }
+        else this._armHelp();
       }
     }
   }
@@ -276,12 +325,14 @@ export class Session {
     // Οι τελειωμένες πινελιές ξαναγράφονται από το ιστορικό· η ακυρωμένη όχι.
     this._redrawInk();
     this.feedback.clearHint();
+    this._armHelp();
   }
 
   // ── Ολοκλήρωση ──────────────────────────────────────────────────────────────
   _completeInternal() {
     if (this.completed) return;
     this.completed = true;
+    this._hideHelp();
     this.input.disable();
     this.feedback.clearHint();
     this._celebrate();          // ΧΩΡΙΣ ήχο — το φώνημα παίζει ΜΟΝΟ με το κουμπί 🔊
@@ -292,6 +343,7 @@ export class Session {
   completeByTherapist() {
     if (this.completed) return;
     this.completed = true;
+    this._hideHelp();
     this.input.disable();
     this.feedback.clearHint();
     this._stopAnim();
@@ -333,7 +385,9 @@ export class Session {
     this._armsSeen = null;
     if (this.tracer) this.tracer.reset();
     if (this.mode !== 'demo') this.input.enable();
+    this._hideHelp();
     this._redrawGuide();
+    this._armHelp();
   }
 
   replayDemo() {

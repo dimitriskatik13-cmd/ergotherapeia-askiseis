@@ -5,6 +5,8 @@
 import { lettersByCase } from './letters/index.js';
 
 const KEY = 'synoida-grafo-settings-v1';
+// 2: το προεπιλεγμένο μέγεθος έγινε 0.85. Οι παλιές αποθηκεύσεις έγραφαν πάντα και την τότε προεπιλογή (0.6).
+const SAVED_VERSION = 2, OLD_DEFAULT_SIZE = 0.6;
 
 export const DEFAULTS = {
   case: 'lower',          // 'lower' | 'upper'
@@ -15,7 +17,7 @@ export const DEFAULTS = {
   penWidth: 0.018,        // normalized base width (παχύ→λεπτό)
   pressure: false,        // απόκριση πίεσης Pencil
   penOnly: false,         // «Μόνο Pencil»: το δάχτυλο δεν γράφει (απόρριψη παλάμης)
-  letterSize: 0.6,        // 0..1 (μικρό→μεγάλο)
+  letterSize: 0.85,       // 0..1 (μικρό→μεγάλο)
   lines: 'double',        // 'none' | 'single' | 'double'
   animSpeed: 0.5,         // ταχύτητα επίδειξης 0..1
   hand: 'right',          // 'right' | 'left'
@@ -58,11 +60,12 @@ class Store {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) saved = JSON.parse(raw);
+      if (saved?.letterSize === OLD_DEFAULT_SIZE && !(saved.version >= SAVED_VERSION)) delete saved.letterSize;
     } catch (_) { /* αγνόησε */ }
     this.data = normalizeSettings(saved);
   }
   save() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch (_) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ ...this.data, version: SAVED_VERSION })); } catch (_) {}
   }
   get(k) { return this.data[k]; }
   all() { return { ...this.data }; }
@@ -76,6 +79,10 @@ class Store {
   resetPreferences() {
     const { case: kind, currentChar, mode } = this.data;
     this.update({ ...DEFAULTS, case: kind, currentChar, mode });
+  }
+  /** Όλες οι προτιμήσεις στις αρχικές τιμές (η οθόνη και το γράμμα δεν μετρούν). */
+  isDefault() {
+    return Object.keys(DEFAULTS).every((key) => ['case', 'currentChar', 'mode'].includes(key) || this.data[key] === DEFAULTS[key]);
   }
   subscribe(cb) { this.subs.add(cb); return () => this.subs.delete(cb); }
 }

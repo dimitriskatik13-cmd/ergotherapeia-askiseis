@@ -42,7 +42,11 @@ function bootstrap() {
   const gear = el('button', {class:'btn btn--settings',type:'button','aria-label':'Ρυθμίσεις'}, [icon('ic-sliders'),'Ρυθμίσεις']);
   // Ορατό μόνο όταν το δάχτυλο δεν γράφει, για να μη μοιάζει η οθόνη χαλασμένη.
   const penOnlyNote = el('span', {class:'toolbar-note',id:'pen-only-note'}, ['Μόνο Pencil']);
-  const toolbar = el('nav', {class:'activity-toolbar','aria-label':'Πλοήγηση δραστηριότητας'}, [homeBtn,gear,penOnlyNote]);
+  const toolbar = el('nav', {class:'activity-toolbar','aria-label':'Πλοήγηση δραστηριότητας'}, [
+    el('div', {class:'toolbar-start'}, [homeBtn,gear]),
+    el('img', {class:'bar-logo',src:'brand_assets/logo/synoida-logo.webp',alt:'σύνοιδα'}),
+    el('div', {class:'toolbar-end'}, [penOnlyNote]),
+  ]);
 
   // ── Backdrop (soft organic μπαλόνια) ─────────────────────────────────────────
   const backdrop = el('div', { class: 'backdrop', 'aria-hidden': 'true' }, [
@@ -75,9 +79,9 @@ function bootstrap() {
     return { ...m, btn: b };
   });
 
-  const doneBtn = el('button', { class: 'btn btn--cta', type: 'button' }, [icon('ic-check'),'Ολοκλήρωση']);
+  const doneBtn = el('button', { class: 'btn btn--correct', type: 'button' }, [icon('ic-check'),'Ολοκλήρωση']);
   const clearBtn = el('button', { class: 'btn btn--soft', type: 'button' }, [icon('ic-refresh'),'Καθαρισμός']);
-  const phonBtn = el('button', { class: 'btn btn--soft', type: 'button' }, [icon('ic-speaker'),'Φώνημα']);
+  const phonBtn = el('button', { class: 'btn btn--listen', type: 'button' }, [icon('ic-speaker'),'Φώνημα']);
   const replayBtn = el('button', { class: 'btn btn--soft', type: 'button' }, [icon('ic-refresh'),'Επίδειξη ξανά']);
   const actions = el('div', { class: 'rail__actions' }, [doneBtn, clearBtn, phonBtn, replayBtn]);
 
@@ -144,7 +148,7 @@ function bootstrap() {
 
   // ── Settings panel + Approval ────────────────────────────────────────────────
   const approval = buildApproval(store);
-  const settings = buildSettings({ store, onOpenApproval: approval.open });
+  const settings = buildSettings({ store, icon, onOpenApproval: approval.open });
   document.body.append(settings.backdrop, settings.panel);
   document.body.appendChild(approval.overlay);
   gear.addEventListener('click', settings.open);
@@ -164,7 +168,7 @@ function bootstrap() {
 
   doneBtn.addEventListener('click', () => session.completeByTherapist());
   clearBtn.addEventListener('click', writeAgain);
-  againBtn.addEventListener('click', writeAgain);
+  againBtn.addEventListener('click', () => { writeAgain(); session.ignoreStrayTap(); });
   phonBtn.addEventListener('click', () => session.repeatPhoneme());
   replayBtn.addEventListener('click', () => session.replayDemo());
 
@@ -177,7 +181,7 @@ function bootstrap() {
   }
   prevBtn.addEventListener('click', () => stepLetter(-1));
   nextBtn.addEventListener('click', () => stepLetter(1));
-  nextPaperBtn.addEventListener('click', () => stepLetter(1));
+  nextPaperBtn.addEventListener('click', () => { stepLetter(1); session.ignoreStrayTap(); });
 
   // ── Γρήγορη επιλογή: πάτημα στο μεγάλο γράμμα ────────────────────────────────
   const picker = buildPicker({
@@ -238,12 +242,13 @@ function bootstrap() {
     store.update({case:category,currentChar:character,targetLetters:sameCategory ? current.targetLetters : null});
     if (!session.completed && session.mode !== 'demo') session.input.enable();
     if (session.mode === 'demo') session.replayDemo();
+    session._armHelp();
     homeBtn.focus();
   }
   function showHome() {
     phonemes.stop();
     session._interruptStroke(true);
-    session.input.disable(); session._stopAnim(); feedback.stop();
+    session.input.disable(); session._stopAnim(); session._hideHelp(); feedback.stop();
     settings.close(); approval.close(); picker.close();
     activity.hidden = true; home.hidden = false; document.body.classList.add('is-home');
     home.querySelector('h1').focus();

@@ -32,6 +32,11 @@ export function letterContentBottom(letter) {
   return Math.max(1, ...letter.strokes.flatMap(st => st.points.map(p => p.y + 0.03)));
 }
 
+/** Πεζά: ανεβαίνουν λιγότερο απ' όσο κατεβαίνουν, άρα το μέσο τους είναι κάτω από το μέσο του πεδίου. */
+export function letterContentCenter(letter) {
+  return letter.case === 'lower' ? (letter.zones.ascender + letter.zones.descender) / 2 : 0.5;
+}
+
 /** Επίπεδο βοήθειας → σημαίες εμφάνισης (Ενότητα 3 του spec). */
 export function helpFlags(level) {
   switch (level) {
@@ -91,7 +96,7 @@ export function drawGuideLetter(ctx, letter, map, { color = PALETTE.grey, alpha 
 }
 
 /** Αριθμημένα σημεία έναρξης ①②③ στην αρχή κάθε stroke. */
-export function drawStartNumbers(ctx, letter, map, { radius = 0.045, fontRatio = 0.052 } = {}) {
+export function drawStartNumbers(ctx, letter, map, { radius = 0.045, only = null } = {}) {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -113,27 +118,37 @@ export function drawStartNumbers(ctx, letter, map, { radius = 0.045, fontRatio =
   });
   // Every displaced badge is linked to a dot at the TRUE stroke start.
   spots.forEach((sp,idx) => {
+    if (only !== null && idx !== only) return;
     const q=placed[idx], col=STROKE_COLORS[idx % STROKE_COLORS.length];
     ctx.strokeStyle=col; ctx.lineWidth=Math.max(1,map.s(0.003));
     ctx.beginPath();ctx.moveTo(sp.x,sp.y);ctx.lineTo(q.x,q.y);ctx.stroke();
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(sp.x,sp.y,Math.max(1.7,map.s(0.009)),0,Math.PI*2);ctx.fill();
   });
   letter.strokes.forEach((st, idx) => {
+    if (only !== null && idx !== only) return;
     const X = placed[idx].x, Y = placed[idx].y;
     const col = STROKE_COLORS[idx % STROKE_COLORS.length];
+    // Στη βοήθεια ο αριθμός γεμίζει με το χρώμα του, για να ξεχωρίζει από τους άλλους.
+    const filled = only !== null, R = filled ? r * 1.3 : r;
     ctx.beginPath();
-    ctx.fillStyle = '#fff';
-    ctx.arc(X, Y, r, 0, Math.PI * 2);
+    ctx.fillStyle = filled ? col : '#fff';
+    ctx.arc(X, Y, R, 0, Math.PI * 2);
     ctx.fill();
     ctx.lineWidth = Math.max(r * 0.16, 1.1);
     ctx.strokeStyle = col;
     ctx.stroke();
-    ctx.fillStyle = col;
+    ctx.fillStyle = filled ? '#fff' : col;
     // Η γραμματοσειρά δένει με την ακτίνα του badge — μικραίνει μαζί του.
-    ctx.font = `700 ${Math.max(r * 1.2, 6)}px Inter, sans-serif`;
+    ctx.font = `700 ${Math.max(R * 1.2, 6)}px Inter, sans-serif`;
     ctx.fillText(st.startLabel, X, Y + map.s(0.002));
   });
   ctx.restore();
+}
+
+/** Βοήθεια: η γραμμή που λείπει, χρωματιστή, με τον αριθμό της. */
+export function drawStrokeHelp(ctx, letter, map, idx) {
+  drawGuideLetter(ctx, { strokes: [letter.strokes[idx]] }, map, { color: STROKE_COLORS[idx % STROKE_COLORS.length], alpha: 0.5 });
+  drawStartNumbers(ctx, letter, map, { only: idx });
 }
 
 /**
