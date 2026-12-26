@@ -29,7 +29,7 @@ export class Session {
     this.onComplete = null;       // callback(letter)
     this.input = new InputController(this.surface, {
       onDown: (p) => this._down(p),
-      onMove: (ps) => this._move(ps),
+      onMove: (ps, ahead) => this._move(ps, ahead),
       onUp: (p) => this._up(p),
       onCancel: () => this._interruptStroke(),
       onBlocked: () => this.feedback.hint('Γράφει μόνο το Pencil ✏️'),
@@ -93,6 +93,7 @@ export class Session {
     this.feedback.stop();
     this.feedback.clearHint();
     this.completed = false;
+    this.pencil?.clearTip?.();
     this.pencil = null;
     this.inkHistory = [];
     this.activeStroke = null;
@@ -222,7 +223,7 @@ export class Session {
       color: INK_COLOR,
       baseWidth: this.settings.penWidth,
       pressure: this.settings.pressure,
-    });
+    }, this.surface.layers?.tip ? this.surface.ctx('tip') : null);
     this.activeStroke = {points:[{...p}],opts:{color:INK_COLOR,baseWidth:this.settings.penWidth,pressure:this.settings.pressure},group:this.tracer?.active};
     this.pencil.begin(p);
     this.feedback.clearHint();
@@ -232,9 +233,9 @@ export class Session {
     }
   }
 
-  _move(ps) {
+  _move(ps, ahead = []) {
     if (!this.pencil) return;
-    this.pencil.extend(ps);
+    this.pencil.extend(ps, ahead);
     if (this.activeStroke) this.activeStroke.points.push(...ps.map(p=>({...p})));
     // Συγκεντρώνουμε κάλυψη ΧΩΡΙΣ να ολοκληρώνουμε εδώ — η ολοκλήρωση κρίνεται
     // μόνο στο σήκωμα του χεριού (ώστε να μην παίζει το φώνημα ενώ ακόμα γράφει).
@@ -312,6 +313,7 @@ export class Session {
   _cancelStroke() {
     if (!this.pencil) return;
     this.activeStroke = null;
+    this.pencil.clearTip?.();
     this.pencil = null;
     if (this.tracer && this._tracerSnap) this.tracer.restore(this._tracerSnap);
     this._tracerSnap = null;
@@ -352,6 +354,9 @@ export class Session {
     if (this.onComplete) this.onComplete(this.letter);
   }
 
+  /** Οι γραμμές (από 0) του ολοκληρωμένου γράμματος που γράφτηκαν ανάποδα από τα βέλη. */
+  get reversedLines() { return this.completed && this.tracer?.reversed || []; }
+
   _celebrate() {
     this.feedback.celebrate(this.letter, this.inkHistory);
   }
@@ -373,6 +378,7 @@ export class Session {
     this._audioAttempt = (this._audioAttempt || 0) + 1;
     this.phonemes.stop?.();
     this.input.disable();
+    this.pencil?.clearTip?.();
     this.pencil = null;
     this.activeStroke = null;
     this.inkHistory = [];

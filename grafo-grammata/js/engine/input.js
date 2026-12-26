@@ -34,6 +34,7 @@ export class InputController {
     this.activeId = null;
     this.activeType = null;
     this.lastPenTs = 0;
+    this.lastPressure = 0.5;
     const el = surface.el;
     el.addEventListener('pointerdown', (e) => this._handleDown(e));
     el.addEventListener('pointermove', (e) => this._handleMove(e));
@@ -57,9 +58,12 @@ export class InputController {
 
   _pt(e) {
     const n = this.surface.toNorm(e.clientX, e.clientY);
-    // pressure: 0 σε browsers χωρίς υποστήριξη → πέφτουμε σε 0.5
+    // pressure: 0 σε browsers χωρίς υποστήριξη → πέφτουμε σε 0.5. Το Pencil δίνει 0
+    // μόνο τη στιγμή που ακουμπά ή σηκώνεται: εκεί κρατάμε την τελευταία του πίεση,
+    // ώστε να μη μένει κόμπος στην άκρη της γραμμής.
     let p = e.pressure;
-    if (p === 0 || p == null) p = 0.5;
+    if (p === 0 || p == null) p = e.pointerType === 'pen' ? this.lastPressure : 0.5;
+    else this.lastPressure = p;
     return { x: n.x, y: n.y, p, type: e.pointerType };
   }
 
@@ -92,6 +96,7 @@ export class InputController {
     if (this._rejectTouch(e)) return; // σιωπηλή απόρριψη παλάμης
     this.activeId = e.pointerId;
     this.activeType = e.pointerType;
+    this.lastPressure = e.pointerType === 'pen' ? 0.25 : 0.5;
     try { this.surface.el.setPointerCapture(e.pointerId); } catch (_) {}
     if (this.h.onDown) this.h.onDown(this._pt(e));
   }
@@ -116,7 +121,11 @@ export class InputController {
       evs = [e];
     }
     const pts = evs.map((ev) => this._pt(ev));
-    if (this.h.onMove) this.h.onMove(pts);
+    // Πού θα είναι η μύτη στο επόμενο καρέ. Μόνο για το μάτι: δεν μετρά στον έλεγχο.
+    const pressure = this.lastPressure;
+    const ahead = typeof e.getPredictedEvents === 'function' ? (e.getPredictedEvents() || []).map((ev) => this._pt(ev)) : [];
+    this.lastPressure = pressure;
+    if (this.h.onMove) this.h.onMove(pts, ahead);
   }
 
   _handleUp(e, cancelled) {

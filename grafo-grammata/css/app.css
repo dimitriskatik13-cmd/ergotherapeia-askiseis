@@ -79,6 +79,14 @@ body.hand-left .stage { flex-direction: row-reverse; }
 .paper-actions__buttons { display: flex; gap: var(--s3); }
 .paper-actions .btn { min-height: 64px; min-width: 150px; padding: 12px 28px; font-size: 20px; background-color: var(--paper); }
 .paper-actions .btn--cta { background-color: var(--blue); }
+.direction-note {
+  display: flex; flex-direction: column; align-items: center; gap: var(--s2);
+  width: 300px; padding: var(--s3) var(--s4) var(--s4);
+  background: var(--paper); border: 2px solid var(--grey-12); border-radius: 24px;
+}
+.direction-note[hidden] { display: none; }
+.direction-note canvas { width: 210px; height: 210px; flex: none; }
+.direction-note p { margin: 0; text-align: center; font-size: 18px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
 .paper-reps { display: flex; gap: var(--s2); }
 .paper-reps span { width: 18px; height: 18px; border-radius: 50%; background: var(--grey-12); }
 .paper-reps span.is-done { background: var(--green); }
@@ -88,6 +96,12 @@ body.hand-left .stage { flex-direction: row-reverse; }
   /* Η ολοκληρωμένη γραφή μένει κάτω δεξιά· τα κουμπιά ανεβαίνουν για να μην τη σκεπάζουν. */
   .paper-actions { top: 36%; gap: var(--s3); }
   .paper-actions .btn { min-height: 56px; min-width: 112px; padding: 10px 16px; font-size: 17px; }
+  /* Στο κινητό η κάρτα είναι πλαγιαστή και χωρά πάνω από τη γραφή του παιδιού. */
+  .paper-actions:has(.direction-note:not([hidden])) { top: 4px; transform: translate(-50%, 0); gap: var(--s2); }
+  .paper-actions:has(.direction-note:not([hidden])) .paper-reps { display: none; }
+  .direction-note { flex-direction: row; width: 310px; padding: 4px var(--s3) 4px 4px; border-radius: 18px; }
+  .direction-note canvas { width: 104px; height: 104px; }
+  .direction-note p { font-size: 16px; }
 }
 
 /* ── Γρήγορη επιλογή γράμματος ───────────────────────────────────────────────── */

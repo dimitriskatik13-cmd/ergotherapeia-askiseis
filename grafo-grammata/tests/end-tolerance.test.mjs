@@ -155,7 +155,7 @@ test('digit direction and order are still required', () => {
 });
 
 // ── Ουρές και άγκιστρα: το ζ ─────────────────────────────────────────────────
-const zeta = get('ζ'), zetaPath = zeta.strokes[0].points;
+const zeta = get('ζ'), zetaPath = zeta.strokes.flatMap(s => s.points);
 const nearest = (x, y) => zetaPath.reduce((best, p, i) => (Math.hypot(p.x - x, p.y - y) < Math.hypot(zetaPath[best].x - x, zetaPath[best].y - y) ? i : best), 0);
 const belly = nearest(0.585, 0.795), hook = nearest(0.575, 0.93);
 const fine = points => { const out = []; for (let i = 1; i < points.length; i++) for (let k = 0; k < 6; k++) out.push({ x: points[i - 1].x + (points[i].x - points[i - 1].x) * k / 6, y: points[i - 1].y + (points[i].y - points[i - 1].y) * k / 6 }); out.push(points.at(-1)); return out; };

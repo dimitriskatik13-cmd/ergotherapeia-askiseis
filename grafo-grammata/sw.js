@@ -3,7 +3,7 @@
    φωνήματα ώστε να δουλεύει χωρίς ίντερνετ στο γραφείο.
    ───────────────────────────────────────────────────────────────────────────── */
 // Ανεβαίνει ΜΑΖΙ με το APP_VERSION στο js/version.js σε κάθε deploy.
-const VERSION = 'grafo-v32';
+const VERSION = 'grafo-v33';
 const CACHE = `synoida-${VERSION}`;
 
 const PHONEMES = ['a','e','i','o','v','gh','dh','z','th','k','l','m','n','ks','p','r','s','t','f','kh','ps'];
@@ -17,9 +17,9 @@ const ASSETS = [
   'css/tokens.css', 'css/base.css', 'css/components.css', 'css/app.css', 'css/celebration.css',
   'js/main.js', 'js/state.js', 'js/audio.js', 'js/feedback.js', 'js/session.js', 'js/palette.js', 'js/version.js', 'js/updates.js',
   'js/engine/surface.js', 'js/engine/input.js', 'js/engine/pencil.js',
-  'js/engine/tracer.js', 'js/engine/animator.js', 'js/engine/guide.js',
+  'js/engine/tracer.js', 'js/engine/recognizer.js', 'js/engine/animator.js', 'js/engine/guide.js',
   'js/letters/_dsl.js', 'js/letters/lower.js', 'js/letters/upper.js', 'js/letters/numbers.js', 'js/letters/index.js',
-  'js/ui/dom.js', 'js/ui/settings.js', 'js/ui/approval.js', 'js/ui/picker.js',
+  'js/ui/dom.js', 'js/ui/settings.js', 'js/ui/approval.js', 'js/ui/picker.js', 'js/ui/direction-note.js',
   'brand_assets/fonts/Comfortaa.woff2', 'brand_assets/fonts/Inter.woff2',
   'brand_assets/logo/synoida-logo.webp', 'brand_assets/logo/synoida-icon-pwa.png',
   'brand_assets/logo/synoida-32-v2.png', 'brand_assets/logo/synoida-192-v2.png',

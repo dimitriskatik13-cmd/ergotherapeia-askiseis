@@ -2,11 +2,15 @@
 // Tracer — ΕΝΘΑΡΡΥΝΤΙΚΟΣ έλεγχος ιχνηλάτησης (ΟΧΙ τιμωρητικός).
 // Γράμματα: επαρκής κάλυψη του σχήματος, ανεξάρτητα από φορά/σειρά/αφετηρία.
 // Αριθμοί: διατηρείται ο υπάρχων έλεγχος φοράς και σειράς.
+// Στο σήκωμα του χεριού ο Recognizer διαβάζει και το σχήμα: άλλο γράμμα πάνω στο
+// γκρι δεν περνά, ενώ το σωστό γράμμα λίγο δίπλα ή λίγο μικρότερο περνά, με τα
+// ίδια ακριβώς κριτήρια, αφού πρώτα έρθει νοερά στη θέση του.
 // Δεν εμφανίζει «κόκκινο Χ» — δίνει ΑΠΑΛΕΣ θετικές υποδείξεις. Προσπάθεια που
 // ξαναρχίζει μένει αχνή στο χαρτί ώσπου να ξαναγράψει το παιδί (βλ. Session).
 // Ο ρυθμιστής αυστηρότητας ελέγχει ανοχή απόστασης & κατώφλι κάλυψης.
 // ─────────────────────────────────────────────────────────────────────────────
 import { pathLength } from '../letters/_dsl.js';
+import { cloud, align, moved, shortLinesWritten, stray, wholeLetter, lookalike, reversedStrokes } from './recognizer.js';
 
 const SAMPLES = 120;
 // Unsigned local alignment: about 57 degrees of freedom on either side of
@@ -35,6 +39,30 @@ const LIFT_REACH = 1.5;
 // Numbers: a touch that adds less than this share of the expected stroke was
 // written elsewhere or backwards, so its ink fades like a rejected letter.
 const MIN_TOUCH_GAIN = 0.2;
+// Ink is kept for the recognizer at this spacing, one list per touch.
+const INK_STEP = 0.004;
+// An unfinished letter written beside the guide lies this close to some part of
+// the model once it is moved there. Scribbles do not.
+const PART_MISFIT = 0.035;
+
+function keepInk(touch, point) {
+  const last = touch.at(-1);
+  if (!last || Math.hypot(point.x - last.x, point.y - last.y) >= INK_STEP) touch.push({ x: point.x, y: point.y });
+}
+const copyInk = (ink) => ink.map((touch) => ({ group: touch.group, points: touch.points.map((p) => ({ ...p })) }));
+const inkCloud = (ink) => cloud(ink.map((touch) => touch.points));
+
+/** The same attempt, judged by the same rules, after moving it onto the guide. */
+function replay(tracer, fit) {
+  const copy = new Tracer(tracer.letter, tracer.strictness, true);
+  copy.setToleranceFloor(tracer.tolFloor);
+  for (const { points } of tracer.ink) {
+    const placed = moved(points, fit);
+    copy.beginTouch(placed[0]); copy.feed(placed); copy.endTouch();
+    if (copy.done) break;
+  }
+  return copy;
+}
 
 function resample(points, n) {
   const total = pathLength(points);
@@ -59,8 +87,10 @@ function resample(points, n) {
 }
 
 export class Tracer {
-  constructor(letter, strictness = 0.4) {
-    if (!/^\d+$/.test(letter.char)) return new ShapeTracer(letter, strictness);
+  /** plain: only the coverage rules, without the recognizer (used by replay). */
+  constructor(letter, strictness = 0.4, plain = false) {
+    if (!/^\d+$/.test(letter.char)) return new ShapeTracer(letter, strictness, plain);
+    this.letter = letter; this.plain = plain;
     this.samples = letter.strokes.map((s) => resample(s.points, SAMPLES));
     this.lengths = this.samples.map((points) => pathLength(points));
     // Closest the middle of a stroke comes back beside its own start, having
@@ -77,6 +107,7 @@ export class Tracer {
   }
   setStrictness(s) {
     s = Math.max(0, Math.min(1, s));
+    this.strictness = s;
     // How far before its tip a stroke may stop, as a length. A fraction alone
     // left a short bar almost no room while a long curve had plenty.
     this.endReach = 0.12 - 0.07 * s;
@@ -127,6 +158,7 @@ export class Tracer {
     // How many times each stroke has started over. The page drops the ink of
     // an abandoned attempt when this moves, so the paper matches the progress.
     this.arms = this.samples.map(() => 0);
+    this.ink = [];
   }
   snapshot() {
     return {
@@ -136,7 +168,7 @@ export class Tracer {
       lastAccepted: this.lastAccepted.map(p=>p ? {...p} : null),
       travel: this.travel.slice(), travelPoint: this.travelPoint.map(p=>p ? {...p} : null),
       progress: this.progress.slice(), covered: this.covered.map((c) => c.slice()),
-      arms: this.arms.slice(),
+      arms: this.arms.slice(), ink: copyInk(this.ink),
     };
   }
   restore(s) {
@@ -147,7 +179,7 @@ export class Tracer {
     this.lastAccepted = s.lastAccepted.map(p=>p ? {...p} : null);
     this.travel = s.travel.slice(); this.travelPoint = s.travelPoint.map(p=>p ? {...p} : null);
     this.progress = s.progress.slice(); this.covered = s.covered.map((c) => c.slice());
-    this.arms = s.arms.slice();
+    this.arms = s.arms.slice(); this.ink = copyInk(s.ink);
   }
   get totalStrokes() { return this.samples.length; }
   /** Η γραμμή που περιμένει ο έλεγχος. */
@@ -170,7 +202,8 @@ export class Tracer {
   beginTouch(pt) {
     if (this.done) return null;
     this.issue = null; this.touchAllowed = false; this.lastPointer = {...pt};
-    this.touchBase = { active: this.active, progress: this.progress[this.active], coverage: this.coverage(this.active), arms: this.arms[this.active] };
+    this.ink.push({ group: this.active, points: [{ x: pt.x, y: pt.y }] });
+    this.touchBase = { active: this.active, progress: this.progress[this.active], coverage: this.coverage(this.active), arms: this.arms[this.active], all: this.arms.slice() };
     const i = this.active, st = this.samples[i], p = this.progress[i];
     this.travelPoint[i] = {...pt};
     // Resume wins at self-intersections: the same position can be both the
@@ -202,6 +235,7 @@ export class Tracer {
     // straight pointer segment, never the target curve, to preserve that motion.
     const dense = [];
     for (const pt of points) {
+      keepInk(this.ink.at(-1).points, pt);
       const a = this.lastPointer || pt;
       const count = Math.max(1, Math.min(512, Math.ceil(this._dist(a,pt) / 0.003)));
       for (let k=1;k<=count;k++) dense.push({x:a.x+(pt.x-a.x)*k/count,y:a.y+(pt.y-a.y)*k/count});
@@ -275,6 +309,30 @@ export class Tracer {
   }
   endTouch() {
     if (this.done) return null;
+    const result = this._judge();
+    if (this.plain) return result;
+    // Same bookkeeping as the paper: an abandoned or faded touch is not part of the number.
+    const last = this.ink.at(-1), from = this.touchBase;
+    const restarted = this.arms.findIndex((count, i) => count !== (i === from.active ? from.arms : from.all[i]));
+    if (restarted >= 0) this.ink = this.ink.filter((touch) => touch === last || touch.group !== restarted);
+    if (result?.stray) this.ink = this.ink.filter((touch) => touch !== last);
+    if (this.done && lookalike(inkCloud(this.ink), this.letter)) {
+      // The count of starts stays, so the page fades this ink instead of erasing it.
+      const arms = this.arms;
+      this.reset(); this.arms = arms;
+      return { type: 'shape', restart: true, msg: 'Πάμε ξανά κοντά στο σχήμα του αριθμού 🙂' };
+    }
+    if (!this.done && this.ink.length >= this.samples.length) {
+      const ink = inkCloud(this.ink);
+      const whole = ink.length > 3 && wholeLetter(ink, this.letter);
+      if (whole && replay(this, whole).done && !lookalike(ink, this.letter)) {
+        this.done = true;
+        return { type: 'complete' };
+      }
+    }
+    return result;
+  }
+  _judge() {
     this.touchAllowed = false;
     // Check the actual lift endpoint here, rather than during dense feed:
     // feed can advance multiple connected strokes before the final pointer.
@@ -311,7 +369,8 @@ export class Tracer {
  * from being hidden by good coverage of a longer neighbouring component.
  */
 class ShapeTracer {
-  constructor(letter, strictness) {
+  constructor(letter, strictness, plain) {
+    this.letter = letter; this.plain = plain;
     this.samples = letter.strokes.map(st => resample(st.points, SAMPLES));
     this.tangents = this.samples.map(points => points.map((_, k) => {
       const a = points[Math.max(0, k - 1)], b = points[Math.min(points.length - 1, k + 1)];
@@ -334,6 +393,7 @@ class ShapeTracer {
   }
   setStrictness(value) {
     const s = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0.4));
+    this.strictness = s;
     this.tol = 0.075 - 0.025 * s;
     this.coverNeed = 0.88 + 0.08 * s;
     this.maxTravelRatio = 3.2 - 1.2 * s;
@@ -385,6 +445,9 @@ class ShapeTracer {
     this.lead = null;
     this.heading = null;
     this.touchBase = 0;
+    this.ink = [];
+    this.placed = null;   // the attempt so far, moved onto the guide
+    this.reversed = [];   // finished letter: strokes written against their arrows
   }
   snapshot() {
     const copy = point => point ? {...point} : null;
@@ -394,7 +457,7 @@ class ShapeTracer {
       touchAllowed: this.touchAllowed, retry: this.retry,
       lastPointer: copy(this.lastPointer), follower: copy(this.follower),
       anchor: copy(this.anchor), lead: copy(this.lead), heading: copy(this.heading),
-      touchBase: this.touchBase,
+      touchBase: this.touchBase, ink: copyInk(this.ink), placed: this.placed, reversed: this.reversed.slice(),
     };
   }
   restore(saved) {
@@ -406,13 +469,14 @@ class ShapeTracer {
     this.done = saved.done; this.touchAllowed = saved.touchAllowed; this.retry = saved.retry;
     this.lastPointer = copy(saved.lastPointer); this.follower = copy(saved.follower);
     this.anchor = copy(saved.anchor); this.lead = copy(saved.lead); this.heading = copy(saved.heading);
-    this.touchBase = saved.touchBase;
+    this.touchBase = saved.touchBase; this.ink = copyInk(saved.ink); this.placed = saved.placed; this.reversed = saved.reversed.slice();
   }
   get totalStrokes() { return this.samples.length; }
   get active() { return this.samples.findIndex((_, i) => this.coverage(i) < this.coverNeed); }
   /** Η πρώτη γραμμή που λείπει, ή -1 όταν το σχήμα έχει καλυφθεί. Μετά από απόρριψη ξεκινά η πρώτη. */
   get missing() {
     if (this.done) return -1;
+    if (this.placed) return this.placed.missing;
     return this.retry ? 0 : this.samples.findIndex((_, i) => this.coverage(i) < this.coverNeed || !this._ownWritten(i));
   }
   get progress() { return this.counts.map(count => count - 1); }
@@ -433,6 +497,7 @@ class ShapeTracer {
     this.follower = {...point}; this.anchor = {...point};
     this.lead = null; this.heading = null;
     this.touchBase = this.marked;
+    this.ink.push({ points: [{ x: point.x, y: point.y }] });
     return null;
   }
   /** Drag the follower behind the pointer; returns how far it advanced. */
@@ -485,6 +550,7 @@ class ShapeTracer {
     const floor = this.tolFloor || DEFAULT_FLOOR;
     const leash = Math.min(floor * LEASH, MAX_LEASH), stride = Math.min(floor * STRIDE, MAX_STRIDE);
     for (const point of points) {
+      keepInk(this.ink.at(-1).points, point);
       const start = this.lastPointer || point;
       const distance = Math.hypot(point.x - start.x, point.y - start.y);
       const steps = Math.max(1, Math.min(1024, Math.ceil(distance / 0.01)));
@@ -502,6 +568,44 @@ class ShapeTracer {
   }
   endTouch() {
     if (this.done || !this.touchAllowed) return null;
+    this.placed = null;
+    const result = this._judge();
+    if (this.plain) return result;
+    const ink = inkCloud(this.ink);
+    if (ink.length < 4) return result;
+    if (this.done && !shortLinesWritten(ink, this.letter)) {
+      this.done = false;
+      return { type: 'partial', msg: 'Συμπλήρωσε το σχήμα του γράμματος 🙂' };
+    }
+    if (this.done) return lookalike(ink, this.letter) ? this._mistaken() : this._finished(ink, result);
+    // Beside the guide, or a little smaller: judge the same ink where it belongs.
+    const whole = wholeLetter(ink, this.letter);
+    if (whole && replay(this, whole).done) {
+      if (lookalike(ink, this.letter)) return this._mistaken();
+      this.done = true; this.retry = false;
+      return this._finished(ink, { type: 'complete' });
+    }
+    if (!this.retry || this.travel > this.totalLength * this.maxTravelRatio) return result;
+    // A stroke that belongs to such a letter must not be thrown away before the rest is written.
+    const fit = align(ink, this.letter, false);
+    if (stray(ink, this.letter, fit) > PART_MISFIT) return result;
+    const placed = replay(this, fit);
+    if (placed.retry) return result;
+    this.placed = placed; this.retry = false;
+    return { type: 'partial', ...(this.ink.length >= this.samples.length ? { msg: 'Συμπλήρωσε το σχήμα του γράμματος 🙂' } : {}) };
+  }
+  /** Direction never fails a letter. It is only noted, for the page to show the arrows again. */
+  _finished(ink, result) {
+    this.reversed = reversedStrokes(this.ink.map((touch) => touch.points), this.letter, align(ink, this.letter));
+    return result;
+  }
+  /** The guide is covered, but by another letter: this ink fades and the next touch starts clean. */
+  _mistaken() {
+    this.done = false;
+    this.retry = true;
+    return { type: 'shape', restart: true, msg: 'Πάμε ξανά κοντά στο σχήμα του γράμματος 🙂' };
+  }
+  _judge() {
     this.touchAllowed = false;
     const radiusSquared = this._tol() ** 2;
     // The leash lags behind a final hook; the last stride speaks for the tip.

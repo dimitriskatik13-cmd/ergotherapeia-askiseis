@@ -91,8 +91,8 @@ export function chain(...parts) {
 }
 
 /** Δομή ενός stroke. order ξεκινά από 1. */
-export function stroke(order, points, { arrow = true, startLabel = null, arrowFractions = null } = {}) {
-  return { order, points, arrow, arrowFractions, startLabel: startLabel ?? String(order) };
+export function stroke(order, points, { arrow = true, startLabel = null, arrowFractions = null, badgeAt = null } = {}) {
+  return { order, points, arrow, arrowFractions, startLabel: startLabel ?? String(order), ...(badgeAt && { badgeAt }) };
 }
 
 /** Συνολικό μήκος μιας διαδρομής σημείων (normalized μονάδες). */

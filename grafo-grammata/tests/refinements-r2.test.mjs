@@ -7,7 +7,7 @@ import {Surface} from '../js/engine/surface.js';
 const get=c=>[...LETTERS_LOWER,...LETTERS_UPPER].find(l=>l.char===c);
 const extent=points=>({left:Math.min(...points.map(p=>p.x)),right:Math.max(...points.map(p=>p.x)),top:Math.min(...points.map(p=>p.y)),bottom:Math.max(...points.map(p=>p.y))});
 test('gamma is lower and its loop is wider and taller than r1',()=>{
- const old=prior.find(l=>l.char==='γ').strokes[0].points,now=get('γ').strokes[0].points;
+ const old=prior.find(l=>l.char==='γ').strokes[0].points,now=get('γ').strokes.flatMap(s=>s.points);
  assert.ok(now[0].y>old[0].y);
  const a=extent(old.filter(p=>p.y>=.82)),b=extent(now.filter(p=>p.y>=.86));
  assert.ok((b.right-b.left)>(a.right-a.left)*1.5);
@@ -18,7 +18,7 @@ test('rho bowl is smaller while final sigma stays on its baseline',()=>{
  assert.ok((now.right-now.left)<(old.right-old.left)*.9);
  assert.ok((now.bottom-now.top)<(old.bottom-old.top)*.9);
  assert.ok(Math.abs(now.bottom-.82)<.001);
- const final=get('ς').strokes[0].points;
+ const final=get('ς').strokes.flatMap(s=>s.points);
  assert.ok(final.every(p=>p.y<=.82+1e-10));assert.equal(final.at(-1).y,.82);
 });
 test('Mu goes left to right and Sigma preserves the checked school direction',()=>{
@@ -30,7 +30,7 @@ test('Mu goes left to right and Sigma preserves the checked school direction',()
  assert.deepEqual(get('Σ').strokes.map(direction),[[1,0],[1,1],[-1,1],[1,0]]);
 });
 test('extended gamma does not clip in comparison, approval, or the main surface',()=>{
- const g=get('γ'),pts=g.strokes[0].points,bottom=letterContentBottom(g);
+ const g=get('γ'),pts=g.strokes.flatMap(s=>s.points),bottom=letterContentBottom(g);
  for(const [w,h] of [[200,200],[500,380],[300,200],[864,320]]){
   const map=fieldMap(w,h,.08,bottom);
   for(const p of pts)assert.ok(map.ty(p.y+.0225)<=h && map.ty(p.y-.0225)>=0);

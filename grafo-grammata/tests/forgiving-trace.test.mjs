@@ -33,7 +33,7 @@ test('beta epsilon and delta accept smaller/wobbly attempts but not unrelated sc
    const bad=new Tracer(l,.4);
    for(const st of l.strokes)stroke(bad,[st.points[0],...Array.from({length:200},()=>({x:.25+rand()*.5,y:.15+rand()*.8}))]);
    assert.equal(bad.done,false,`${char} seed ${seedStart}`);
-   if(char==='β'){stroke(bad,l.strokes[0].points);assert.equal(bad.done,true,'retry beta after scribble');}
+   if(char==='β'){for(const s of l.strokes)stroke(bad,s.points);assert.equal(bad.done,true,'retry beta after scribble');}
   }
  }
 });

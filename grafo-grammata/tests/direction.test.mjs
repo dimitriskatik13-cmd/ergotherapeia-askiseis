@@ -28,7 +28,7 @@ for(const strictness of [0,0.4,1]){
 }
 const get=c=>ALL_LETTERS.find(x=>x.char===c);
 test('lifting midway and resuming forward completes',()=>{
- const l=get('γ'),ps=dense(l.strokes[0].points),tr=new Tracer(l);
+ const l=get('γ'),ps=dense([...l.strokes[0].points,...[...l.strokes[1].points].reverse()]),tr=new Tracer(l);
  touch(tr,ps.slice(0,Math.floor(ps.length/2)));
  assert.equal(tr.done,false);
  touch(tr,ps.slice(Math.floor(ps.length/2)-1)); assert.equal(tr.done,true);
@@ -79,8 +79,8 @@ test('sparse straight letter stroke is accepted in either direction',()=>{
 });
 
 test('resume at beta self-intersection retains the completed upper loop',()=>{
- const l=get('β'),points=l.strokes[0].points;
- const seam=points.findIndex((p,i)=>i>5&&Math.hypot(p.x-points[0].x,p.y-points[0].y)<1e-6);
+ const l=get('β'),points=l.strokes.flatMap(s=>s.points);
+ const seam=l.strokes[0].points.length-1;
  assert.ok(seam>0);
  const tr=new Tracer(l);touch(tr,dense(points.slice(0,seam+1)));
  assert.equal(tr.done,false);touch(tr,dense(points.slice(seam)));assert.equal(tr.done,true);

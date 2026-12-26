@@ -38,7 +38,7 @@ test('small correct Greek handwriting retains two pixel smooth deviations withou
 test('geometry-aware coverage still waits for lift and snapshot rollback restores it exactly',()=>{
  const l=greek.find(l=>l.char==='β'),t=make(l,.4,151.62),before=t.snapshot();
  t.beginTouch(scan(l)[0]);t.feed(scan(l));t.restore(before);assert.deepEqual(t.snapshot(),before);
- t.beginTouch(l.strokes[0].points.at(-1));t.feed(l.strokes[0].points.slice().reverse());assert.equal(t.done,false);assert.equal(t.endTouch().type,'complete');
+ const whole=l.strokes.flatMap(s=>s.points).reverse();t.beginTouch(whole[0]);t.feed(whole);assert.equal(t.done,false);assert.equal(t.endTouch().type,'complete');
 });
 test('every numeric shape rejects an unrelated finishing tail using the real lift endpoint',()=>{
  for(const l of LETTERS_NUMBERS)for(const s of [0,.4,.5,1])for(const side of [56,97.8,319.2,450]){

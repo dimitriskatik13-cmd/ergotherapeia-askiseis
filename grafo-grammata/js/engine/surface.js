@@ -4,12 +4,13 @@
 //   guide  : γραμμές τετραδίου, αχνός οδηγός, αριθμοί, βέλη (στατικό)
 //   help   : η γραμμή που λείπει, όταν το παιδί χρειάζεται βοήθεια
 //   ink    : η γραφή του παιδιού + animation «μολυβιού»
+//   tip    : το τελευταίο κομμάτι της γραμμής ως τη μύτη, ξαναγράφεται σε κάθε κίνηση
 // ─────────────────────────────────────────────────────────────────────────────
 export class Surface {
   constructor(container) {
     this.el = container;
     this.layers = {};
-    ['guide', 'help', 'ink'].forEach((name, i) => {
+    ['guide', 'help', 'ink', 'tip'].forEach((name, i) => {
       const cv = document.createElement('canvas');
       cv.className = `surf-layer surf-${name}`;
       cv.style.zIndex = String(i + 1);

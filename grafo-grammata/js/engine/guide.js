@@ -108,9 +108,11 @@ export function drawStartNumbers(ctx, letter, map, { radius = 0.045, only = null
   const placed = [];
   const spots = letter.strokes.map((st) => ({ x: map.tx(st.points[0].x), y: map.ty(st.points[0].y) }));
   const offsets = [[-1.6,-1.7],[1.6,-1.7],[-2.3,0],[2.3,0],[0,-3.2],[-2.2,2.0],[2.2,2.0]];
-  spots.forEach((sp) => {
+  spots.forEach((sp, i) => {
     let choice;
-    for (const [dx,dy] of offsets) {
+    // badgeAt: θέση που δεν σκεπάζει βέλος ή γραμμή, σε ακτίνες από την αρχή της κίνησης.
+    const own = letter.strokes[i].badgeAt;
+    for (const [dx,dy] of own ? [own, ...offsets] : offsets) {
       const q = {x:sp.x+dx*r, y:sp.y+dy*r};
       if (!placed.some(p => Math.hypot(p.x-q.x,p.y-q.y) < r*2.15)) { choice=q; break; }
     }
@@ -155,7 +157,7 @@ export function drawStrokeHelp(ctx, letter, map, idx) {
  * Μικρά βέλη κατεύθυνσης, ώστε το γράμμα και το ίχνος να παραμένουν ευδιάκριτα.
  * Πλήθος ανάλογο του μήκους (μικρή γραμμή → 1 βέλος, μεγάλη → έως 6).
  */
-export function drawArrows(ctx, letter, map, { size = 0.022, spacing = 0.22 } = {}) {
+export function drawArrows(ctx, letter, map, { size = 0.022, spacing = 0.22, only = null } = {}) {
   ctx.save();
   // Στα μικρά μεγέθη τα βέλη μικραίνουν μαζί με το γράμμα (με όριο ορατότητας)
   // και μπαίνει ΕΝΑ ανά γραμμή — για να φαίνεται καθαρά το ίχνος.
@@ -164,7 +166,7 @@ export function drawArrows(ctx, letter, map, { size = 0.022, spacing = 0.22 } = 
   letter.strokes.forEach((st, idx) => {
     const col = STROKE_COLORS[idx % STROKE_COLORS.length];
     const L = pathLength(st.points);
-    if (st.arrow === false) return;
+    if (st.arrow === false || (only && !only.includes(idx))) return;
     const n = tiny ? 1 : Math.max(1, Math.min(6, Math.round(L / spacing)));
     const fractions = tiny && letter.case === 'numbers' ? [0.5] : (st.arrowFractions || Array.from({length:n}, (_,i)=>(i+1)/(n+1)));
     for (const f of fractions) {

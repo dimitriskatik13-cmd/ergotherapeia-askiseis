@@ -7,6 +7,7 @@ import { Feedback } from './feedback.js';
 import { Session } from './session.js';
 import { buildSettings } from './ui/settings.js';
 import { buildApproval } from './ui/approval.js';
+import { buildDirectionNote } from './ui/direction-note.js';
 import { buildPicker } from './ui/picker.js';
 import { buildUpdateNote, watchUpdates } from './updates.js';
 import { el, clear } from './ui/dom.js';
@@ -60,8 +61,9 @@ function bootstrap() {
   const againBtn = el('button', { class: 'btn', type: 'button', id: 'paper-again' }, [icon('ic-refresh'), 'Ξανά']);
   const nextPaperBtn = el('button', { class: 'btn', type: 'button', id: 'paper-next' }, ['Επόμενο', el('span', { 'aria-hidden': 'true' }, ['▶'])]);
   const repDots = el('div', { class: 'paper-reps', role: 'img' });
+  const direction = buildDirectionNote();
   const paperActions = el('div', { class: 'paper-actions', id: 'paper-actions' }, [
-    repDots, el('div', { class: 'paper-actions__buttons' }, [againBtn, nextPaperBtn]),
+    direction.root, repDots, el('div', { class: 'paper-actions__buttons' }, [againBtn, nextPaperBtn]),
   ]);
   paperActions.hidden = true;
   const paper = el('section', { class: 'paper', id: 'paper' }, [hint, paperActions]);
@@ -118,14 +120,16 @@ function bootstrap() {
   function hidePaperActions() {
     clearTimeout(actionsTimer); actionsTimer = null;
     paperActions.hidden = true;
+    direction.hide();
   }
   function showPaperActions() {
     actionsTimer = null;
     if (!session.completed) return;
     const data = store.all(), reps = data.reps, done = Math.min(repsDone, reps);
     const hasNext = activeList(data).length > 1;
-    // Όσο μένουν επαναλήψεις προτείνεται το «Ξανά», μετά το «Επόμενο».
-    const again = done < reps || !hasNext;
+    const reversed = session.reversedLines;
+    // Όσο μένουν επαναλήψεις, ή όταν μόλις έδειξε τη φορά, προτείνεται το «Ξανά», μετά το «Επόμενο».
+    const again = done < reps || !hasNext || reversed.length > 0;
     againBtn.className = 'btn ' + (again ? 'btn--cta' : 'btn--ghost');
     nextPaperBtn.className = 'btn ' + (again ? 'btn--ghost' : 'btn--cta');
     nextPaperBtn.hidden = !hasNext;
@@ -133,6 +137,7 @@ function bootstrap() {
     repDots.setAttribute('aria-label', `${done} από ${reps}`);
     repDots.replaceChildren(...Array.from({ length: reps }, (_, i) => el('span', { class: i < done ? 'is-done' : '' })));
     paperActions.hidden = false;
+    direction.show(session.letter, reversed);
   }
   session.onComplete = () => {
     doneBtn.classList.add('is-done');
