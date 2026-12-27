@@ -517,4 +517,28 @@ body.is-home .doc-logo{height:104px}
 .picker__card{border-radius:30px}
 .picker__grid{gap:10px}
 .picker__grid .chip.is-current{background:#dcf3fd;box-shadow:0 0 0 3px #009ad4}
+/* Ρυθμίσεις σε τρεις καρτέλες: η καθεμία χωρά στο iPad χωρίς κύλιση */
+.panel{width:min(420px,94vw)}
+.set-tabs{flex:none;display:flex;gap:4px;margin:10px 14px 12px;padding:4px;border-radius:999px;background:var(--tray)}
+.set-tab{flex:1 1 auto;min-height:44px;padding:0 10px;border:0;border-radius:999px;background:transparent;color:var(--ink);font-size:15px;font-weight:650;white-space:nowrap}
+.set-tab.is-active{background:#dcf3fd;color:#004e6c}
+.panel__head{border-bottom:0;padding-block:8px 0}
+.panel__inner{padding:14px;gap:14px}
+.panel__foot{padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.set-group__title+.set-card{margin-top:7px}.set-group>.set-card:first-child{margin-top:0}
+.panel .field{padding:11px 14px}.panel .field--row{min-height:72px}
+.panel .field__label{margin-bottom:7px}.panel .field--row .field__label{margin-bottom:0}
+.field__head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.field__count{font-size:14px;font-weight:650;color:#4b7a12;white-space:nowrap}
+.field__range{display:flex;align-items:center;gap:10px;font-size:13px;color:#6f7174;white-space:nowrap}
+.field__range .slider{flex:1;min-width:0;height:44px;margin-block:-9px}
+.field--inline{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px}
+.panel .field--inline .field__label{margin:0}
+.field--inline .seg{flex:0 1 auto;gap:4px}.field--inline .seg__btn{min-width:46px;padding:0 12px}
+.panel .chips{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.panel .chip{min-width:0;padding:0}
+.panel .chips .chip--all{grid-column:span 2}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+@media(max-width:430px){.panel .chips{grid-template-columns:repeat(6,1fr)}.set-tabs{margin-inline:10px}.set-tab{padding:0 6px;font-size:14px}}
+@media(max-width:360px){.panel .chips{grid-template-columns:repeat(5,1fr)}.set-tabs{gap:0}.set-tab{padding:0 5px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){.modebtn .icon,.menu-petal{animation:none!important}}
