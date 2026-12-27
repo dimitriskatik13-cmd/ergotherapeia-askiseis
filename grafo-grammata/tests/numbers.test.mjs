@@ -20,3 +20,11 @@ test('number notebook guides use digit height without changing the lower-case gu
  for(const l of LETTERS_NUMBERS){assert.equal(l.zones.xHeightTop,.205);assert.equal(l.zones.baseline,.82);}
  for(const l of LETTERS_LOWER)assert.equal(l.zones.xHeightTop,.4);
 });
+// Στο μικρότερο μέγεθος η ανοχή των 12 px κάλυπτε όλο το σχήμα και το 5 περνούσε ως 3.
+test('at the smallest size a 5 never counts as a 3, and every number still counts as itself',()=>{
+ const write=(target,written,side,s)=>{const t=new Tracer(LETTERS_NUMBERS[target],s);t.setToleranceFloor(12/side);for(const st of LETTERS_NUMBERS[written].strokes)touch(t,st.points);return t.done;};
+ for(const side of [56,60,65,75])for(const s of [0,.2,.4,.5,.75,1]){
+  for(const [target,written] of [[3,5],[13,15],[23,25]])assert.equal(write(target,written,side,s),false,`${written} as ${target} @ ${side}px ${s}`);
+  for(let n=0;n<LETTERS_NUMBERS.length;n++)assert.equal(write(n,n,side,s),true,`${n} @ ${side}px ${s}`);
+ }
+});

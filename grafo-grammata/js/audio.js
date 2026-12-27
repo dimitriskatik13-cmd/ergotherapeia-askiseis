@@ -2,6 +2,9 @@
 // cannot alter their release/frication. Number names also use approved Melina WAV.
 // Legacy dataset names ending in .mp3 are accepted and routed to WAV.
 
+const WAKE_MS = 2000;     // τόσο περιμένουμε να ξυπνήσει ο ήχος της συσκευής
+const LATE_END_MS = 1500; // τόσο μετά τη διάρκειά του ένας ήχος θεωρείται τελειωμένος
+
 export class Phonemes {
   constructor(basePath = 'sounds/') {
     this.base = basePath;
@@ -30,7 +33,8 @@ export class Phonemes {
       try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
       catch (_) { this.useWebAudio = false; }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    // Το iPadOS βάζει και «interrupted», μετά από κλήση ή έξοδο από την εφαρμογή.
+    if (this.ctx && this.ctx.state !== 'running') {
       this._resume = Promise.resolve(this.ctx.resume()).then(() => true, () => false);
     }
   }
@@ -121,6 +125,22 @@ export class Phonemes {
     this.onPlaying?.(false);
   }
 
+  /** Ο ήχος ξύπνησε; Αν δεν απαντήσει ποτέ, το επόμενο πάτημα ξεκινά με καινούργιο. */
+  async _awake(request) {
+    if (this.ctx.state === 'running') return true;
+    const ctx = this.ctx;
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, WAKE_MS, 'late'); });
+    const answer = await Promise.race([this._resume, late]);
+    clearTimeout(timer);
+    if (answer !== 'late') return answer;
+    if (request === this._playRequest && this.ctx === ctx) {
+      this.ctx = null;
+      try { ctx.close?.()?.catch?.(() => {}); } catch (_) {}
+    }
+    return false;
+  }
+
   /** Cancel pending playback and active sound when the exercise is reset. */
   stop() {
     this._playRequest++;
@@ -138,7 +158,7 @@ export class Phonemes {
       await this._ensure(key);
       if (request !== this._playRequest) return false;
       if (this.useWebAudio) {
-        if (this.ctx.state === 'suspended' && !(await this._resume)) return false;
+        if (!(await this._awake(request))) return false;
         if (request !== this._playRequest) return false;
         const buf = this.buffers.get(key);
         if (!buf) return false;
@@ -157,7 +177,10 @@ export class Phonemes {
         src.connect(gain).connect(this.ctx.destination);
         src.start(0);
         this._source = src;
-        src.onended = () => { if (this._source === src) { this._source = null; this.onPlaying?.(false); } };
+        const ended = () => { if (this._source === src) { this._source = null; this.onPlaying?.(false); } };
+        src.onended = ended;
+        // Ήχος που κόπηκε από το σύστημα δεν λέει ποτέ ότι τελείωσε.
+        setTimeout(ended, dur * 1000 + LATE_END_MS).unref?.();   // unref: μόνο στα τεστ (Node)
         this.onPlaying?.(true);
       } else {
         element = this._audioElement(key);

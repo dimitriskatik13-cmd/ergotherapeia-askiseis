@@ -13,6 +13,8 @@ import { renderGuide, letterContentBottom, letterContentCenter, drawStrokeHelp }
 const INK_COLOR = '#3a3f45';
 const STALE_COLOR = '#c8c9cb'; // το INK_COLOR στο 28%, όπως το .has-stale-ink
 const HELP_AFTER_MS = 5000;    // παύση χωρίς γραφή
+// Διπλό πάτημα σε κουμπί: πόσο κοντά πέφτει το δεύτερο, και πόση κίνηση δείχνει ότι είναι γραφή.
+const STRAY_NEAR_PX = 60, WRITING_PX = 8;
 
 export class Session {
   constructor(container, phonemes, hintEl, feedback) {
@@ -41,6 +43,7 @@ export class Session {
     this._helpTimer = null;
     this._helpStroke = null;  // η γραμμή που φωτίζεται ως βοήθεια
     this._quietUntil = 0;
+    this._held = null;        // επαφή που ίσως είναι το δεύτερο πάτημα ενός διπλού
     this.surface.onResize(() => this._redrawAll());
   }
 
@@ -165,8 +168,16 @@ export class Session {
     if (this._helpStroke != null) drawStrokeHelp(this.surface.ctx('help'), this.letter, this.surface.map, this._helpStroke);
   }
 
-  /** Μετά από κουμπί πάνω στο χαρτί: το δεύτερο πάτημα ενός διπλού δεν αφήνει τελεία. */
-  ignoreStrayTap() { this._quietUntil = performance.now() + 400; }
+  /**
+   * Μετά από κουμπί: το δεύτερο πάτημα ενός διπλού πέφτει στο ίδιο σημείο του χαρτιού.
+   * Εκεί η επαφή περιμένει μόλις ξεκινήσει κίνηση: τότε γράφει ολόκληρη, από την αρχή της.
+   */
+  ignoreStrayTap(click) { this._quietUntil = performance.now() + 400; this._quietAt = { x: click.clientX, y: click.clientY }; }
+  _maybeStrayTap(p) {
+    if (!(performance.now() < this._quietUntil)) return false;
+    return this._px(p, this.surface.toNorm(this._quietAt.x, this._quietAt.y)) < STRAY_NEAR_PX;
+  }
+  _px(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) * this.surface.map.side; }
 
   _redrawInk() {
     this.surface.clear('ink');
@@ -198,7 +209,13 @@ export class Session {
 
   // ── Input → Pencil + Tracer ────────────────────────────────────────────────
   _down(p) {
-    if (this.completed || performance.now() < this._quietUntil) return;
+    this._held = null;
+    if (this.completed) return;
+    if (this._maybeStrayTap(p)) { this._held = [p]; return; }
+    this._beginStroke(p);
+  }
+
+  _beginStroke(p) {
     this._hideHelp();
     // Στιγμιότυπο ΠΡΙΝ την πινελιά — αν αποδειχθεί «παλάμη» (έρθει Pencil ή
     // pointercancel), αναιρείται πλήρως: μελάνη ΚΑΙ πρόοδος ιχνηλάτησης.
@@ -234,6 +251,14 @@ export class Session {
   }
 
   _move(ps, ahead = []) {
+    if (this._held) {
+      this._held.push(...ps);
+      const [first, ...rest] = this._held;
+      if (!rest.some((p) => this._px(p, first) >= WRITING_PX)) return;
+      this._held = null;
+      this._beginStroke(first);
+      ps = rest;
+    }
     if (!this.pencil) return;
     this.pencil.extend(ps, ahead);
     if (this.activeStroke) this.activeStroke.points.push(...ps.map(p=>({...p})));
@@ -243,6 +268,8 @@ export class Session {
   }
 
   _up(p) {
+    if (this._held) this._move([p]);
+    this._held = null;
     if (!this.pencil) return;
     this.pencil.extend([p]); // Include the actual lift position, even without a final move event.
     this.pencil.end();
@@ -295,6 +322,7 @@ export class Session {
   // Keep real handwriting on capture loss/rotation. Only a cancelled touch
   // (potential palm) is rolled back. Interruption never approves the letter.
   _interruptStroke(preserveTouch = false) {
+    this._held = null;
     if (!this.pencil) return;
     if (!preserveTouch && !['pen', 'mouse'].includes(this.activeStroke?.points[0]?.type)) {
       this._cancelStroke();
@@ -344,6 +372,7 @@ export class Session {
   /** Κουμπί «Ολοκλήρωση» (✓) του θεραπευτή — διακριτική επιβράβευση ΧΩΡΙΣ ήχο. */
   completeByTherapist() {
     if (this.completed) return;
+    this._interruptStroke(true);   // το δάχτυλο είναι ακόμη κάτω: η γραμμή του μένει στη γραφή
     this.completed = true;
     this._hideHelp();
     this.input.disable();

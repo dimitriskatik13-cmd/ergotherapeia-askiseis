@@ -55,6 +55,14 @@ export class InputController {
     if (id!==null) { try {this.surface.el.releasePointerCapture(id);} catch (_) {} }
   }
   setPenOnly(v) { this.penOnly = !!v; }
+  /** Η επαφή χάθηκε χωρίς σήκωμα (έξοδος από την εφαρμογή): αλλιώς κάθε επόμενη θα έμοιαζε δεύτερη. */
+  interrupt() {
+    if (this.activeId === null) return;
+    const id = this.activeId;
+    this.activeId = null; this.activeType = null;
+    try { this.surface.el.releasePointerCapture(id); } catch (_) {}
+    if (this.h.onCancel) this.h.onCancel();
+  }
 
   _pt(e) {
     const n = this.surface.toNorm(e.clientX, e.clientY);
@@ -81,6 +89,8 @@ export class InputController {
     if (this.penOnly && e.pointerType !== 'pen') { e.preventDefault(); this._reportBlocked(e); return; }
     if (e.pointerType === 'pen') this.lastPenTs = Date.now();
     e.preventDefault();
+    // Το Pencil είναι ένα: αν ξανακουμπά, το προηγούμενο σήκωμα δεν ήρθε ποτέ.
+    if (e.pointerType === 'pen' && this.activeType === 'pen') this.interrupt();
     if (this.activeId !== null) {
       // Προτεραιότητα Pencil: ακύρωσε την πινελιά της παλάμης και πάρε τον έλεγχο.
       if (e.pointerType === 'pen' && this.activeType === 'touch') {

@@ -97,3 +97,25 @@ test('only the files the app loads are shipped beside it', () => {
   const fonts = readdirSync(new URL('../brand_assets/fonts/', import.meta.url));
   assert.deepEqual(fonts.filter(name => name.endsWith('.ttf')), []);
 });
+
+// Αρχείο που δεν έρχεται ποτέ στην πρώτη φόρτωση άφηνε λευκή οθόνη χωρίς εξήγηση.
+test('an app that never starts shows a retry notice, a started one never does', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const code = html.match(/<script>\n([\s\S]*?)<\/script>/)[1];
+  const run = ({ children = 0, starts = false }) => {
+    const button = {}, note = { hidden: true, querySelector: () => button }; let late, reloads = 0;
+    const win = { addEventListener() {} };
+    new Function('window', 'document', 'location', 'setTimeout', 'clearTimeout', code)(
+      win, { getElementById: (id) => (id === 'app' ? { childElementCount: children } : note) }, { reload: () => reloads++ },
+      (fn, ms) => { assert.equal(ms, 12000); late = fn; }, () => {});
+    if (starts) win.synoidaStartup.ready();
+    late(); button.onclick();
+    assert.equal(reloads, 1);
+    return !note.hidden;
+  };
+  assert.equal(run({}), true);
+  assert.equal(run({ starts: true }), false);
+  assert.equal(run({ children: 3 }), false);
+  assert.match(readFileSync(new URL('../js/main.js', import.meta.url), 'utf8'), /synoidaStartup\?\.ready\(\)/);
+  assert.ok(html.indexOf('synoidaStartup') < html.indexOf('js/main.js'));
+});

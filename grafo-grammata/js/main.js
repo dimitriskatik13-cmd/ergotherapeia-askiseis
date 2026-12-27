@@ -10,7 +10,7 @@ import { buildApproval } from './ui/approval.js';
 import { buildDirectionNote } from './ui/direction-note.js';
 import { buildPicker } from './ui/picker.js';
 import { buildUpdateNote, watchUpdates } from './updates.js';
-import { el, clear } from './ui/dom.js';
+import { el, clear, ignoreSecondTap } from './ui/dom.js';
 import { lettersByCase, findLetter } from './letters/index.js';
 
 const MODES = [
@@ -184,7 +184,7 @@ function bootstrap() {
 
   doneBtn.addEventListener('click', () => session.completeByTherapist());
   clearBtn.addEventListener('click', writeAgain);
-  againBtn.addEventListener('click', () => { writeAgain(); session.ignoreStrayTap(); });
+  againBtn.addEventListener('click', (event) => { writeAgain(); session.ignoreStrayTap(event); });
   phonBtn.addEventListener('click', () => session.repeatPhoneme());
   replayBtn.addEventListener('click', () => session.replayDemo());
 
@@ -197,7 +197,7 @@ function bootstrap() {
   }
   prevBtn.addEventListener('click', () => stepLetter(-1));
   nextBtn.addEventListener('click', () => stepLetter(1));
-  nextPaperBtn.addEventListener('click', () => { stepLetter(1); session.ignoreStrayTap(); });
+  nextPaperBtn.addEventListener('click', (event) => { stepLetter(1); session.ignoreStrayTap(event); });
 
   // ── Γρήγορη επιλογή: πάτημα στο μεγάλο γράμμα ────────────────────────────────
   const picker = buildPicker({
@@ -208,6 +208,13 @@ function bootstrap() {
   });
   document.body.appendChild(picker.overlay);
   bigLetter.addEventListener('click', picker.open);
+  // Κουμπιά που αποκαλύπτουν το χαρτί: το δεύτερο πάτημα ενός διπλού πέφτει πάνω του.
+  for (const layer of [startBtn, settings.backdrop, settings.panel, approval.overlay, picker.overlay]) {
+    layer.addEventListener('click', (event) => session.ignoreStrayTap(event));
+  }
+  ignoreSecondTap(document);
+  // Έξοδος από την εφαρμογή στη μέση μιας γραμμής: το σήκωμα μπορεί να μην έρθει ποτέ.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) session.input.interrupt(); });
 
   // ── UI sync ──────────────────────────────────────────────────────────────────
   function updateUI(data) {
@@ -264,7 +271,7 @@ function bootstrap() {
   function showHome() {
     phonemes.stop();
     session._interruptStroke(true);
-    session.input.disable(); session._stopAnim(); session._hideHelp(); feedback.stop();
+    session.input.disable(); session._stopAnim(); session._hideHelp(); feedback.stop(); direction.hide();
     settings.close(); approval.close(); picker.close();
     activity.hidden = true; home.hidden = false; document.body.classList.add('is-home');
     home.querySelector('h1').focus();
@@ -283,6 +290,9 @@ function bootstrap() {
   homeBtn.addEventListener('click', showHome);
   // Το Safari δείχνει το πάτημα (:active) μόνο όταν υπάρχει ακροατής αφής.
   document.addEventListener('touchstart', () => {}, { passive: true });
+  // Δύο δάχτυλα έξω από το χαρτί μεγέθυναν όλη τη σελίδα, και παρατεταμένο πάτημα «σήκωνε» το λογότυπο. Βλ. και css/base.css.
+  document.addEventListener('gesturestart', (event) => event.preventDefault());
+  document.addEventListener('dragstart', (event) => event.preventDefault());
 
   // αρχικό: εξασφάλισε έγκυρο currentChar για το τρέχον case/target
   const params = new URLSearchParams(location.search);
@@ -373,6 +383,7 @@ function bootstrap() {
   // ── Service worker (offline PWA) και μήνυμα νέας έκδοσης ─────────────────────
   watchUpdates(updateNote, { serviceWorker: navigator.serviceWorker, hostname: location.hostname });
   if (window.__GRAFO__) window.__GRAFO__.updateNote = updateNote;
+  window.synoidaStartup?.ready();
 }
 
 if (document.readyState === 'loading') {

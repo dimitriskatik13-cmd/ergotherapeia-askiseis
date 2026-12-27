@@ -47,6 +47,18 @@
 
 
   <noscript>Η εφαρμογή χρειάζεται JavaScript.</noscript>
-  <script type="module" src="js/main.js"></script>
+<div id="startup-note" class="startup-note" role="alert" hidden><p>Δεν ολοκληρώθηκε η φόρτωση. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.</p><button class="btn" type="button">Δοκίμασε ξανά</button></div>
+<script>
+// Αν ένα αρχείο δεν έρθει ποτέ (αδύναμο Wi-Fi στην πρώτη φόρτωση), η οθόνη δεν μένει νεκρή χωρίς εξήγηση.
+(function () {
+  var note = document.getElementById('startup-note'), ready = false;
+  function show() { if (!ready && !document.getElementById('app').childElementCount) note.hidden = false; }
+  var timer = setTimeout(show, 12000);
+  window.synoidaStartup = { ready: function () { ready = true; clearTimeout(timer); note.hidden = true; } };
+  note.querySelector('button').onclick = function () { location.reload(); };
+  window.addEventListener('error', function (event) { if (event.target && event.target.id === 'app-module') show(); }, true);
+}());
+</script>
+  <script id="app-module" type="module" src="js/main.js"></script>
 </body>
 </html>

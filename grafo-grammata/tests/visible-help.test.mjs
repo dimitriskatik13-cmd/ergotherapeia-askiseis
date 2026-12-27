@@ -115,7 +115,8 @@ test('help appears after a pause, goes away with the next stroke, and only in «
 
 test('the second tap of a double tap on «Επόμενο» leaves no dot', () => {
   const { session, write } = sheet('α');
-  session.ignoreStrayTap();
+  session.surface.toNorm = (x, y) => ({ x: x / 200, y: y / 200 });
+  session.ignoreStrayTap({ clientX: 100, clientY: 100 });
   write([{ x: .5, y: .5 }, { x: .5, y: .5 }]);
   assert.equal(session.inkHistory.length, 0);
   session._quietUntil = 0;

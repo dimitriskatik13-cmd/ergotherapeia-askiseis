@@ -129,7 +129,8 @@ export class Tracer {
     this.coverNeed = 0.66 + 0.28 * s;
   }
   setToleranceFloor(f) { this.tolFloor = Math.max(0, f || 0); }
-  _tol() { return Math.max(this.tol, (this.tolFloor || 0) * this.floorMultiplier); }
+  // The pixel floor stops at 0.19: beyond it, on the smallest paper, a 5 passed as a 3.
+  _tol() { return Math.max(this.tol, Math.min(0.19, (this.tolFloor || 0) * this.floorMultiplier)); }
   // Direction and order are still checked, but the pen need not land on the
   // start dot or lift exactly at the tip: same leniency as the letters.
   // Picking a stroke up again where it stopped keeps its earlier reach.

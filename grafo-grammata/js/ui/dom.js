@@ -63,3 +63,22 @@ export function modalFocus(node, { close, initialFocus, exempt = [] }) {
     },
   };
 }
+
+/**
+ * Διπλό πάτημα σε κουμπί που ανοίγει ή κλείνει οθόνη: το δεύτερο πέφτει, στο ίδιο σημείο, σε
+ * κουμπί που το χέρι δεν είδε ποτέ, και π.χ. ξανακλείνει τις ρυθμίσεις. Αγνοείται μόνο αυτό:
+ * μέσα στην ίδια οθόνη, ή σε άλλο σημείο, μετρά κάθε πάτημα όσο γρήγορο κι αν είναι.
+ */
+const SCREENS = '#home-screen, #activity-screen, .settings-backdrop, .panel, .approval, .picker';
+export function ignoreSecondTap(root) {
+  let last = null;
+  root.addEventListener('click', (event) => {
+    if (!event.detail) return;   // πληκτρολόγιο
+    const tap = { x: event.clientX, y: event.clientY, at: performance.now(), screen: event.target.closest(SCREENS) };
+    if (last && tap.screen !== last.screen && tap.at - last.at < 400 && Math.hypot(tap.x - last.x, tap.y - last.y) < 40) {
+      event.preventDefault(); event.stopPropagation();
+      return;   // ο χρόνος δεν ανανεώνεται: το κουμπί δεν κλειδώνει ποτέ
+    }
+    last = tap;
+  }, true);
+}

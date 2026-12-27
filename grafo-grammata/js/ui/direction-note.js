@@ -49,7 +49,9 @@ export function buildDirectionNote() {
     if (!lines.length) return;
     root.hidden = false;
     text.textContent = directionText(lines);
-    const side = canvas.clientWidth, ratio = Math.min(3, window.devicePixelRatio || 1);
+    const side = canvas.clientWidth;
+    if (!side) return;   // κρυφή οθόνη (Αρχική): ζωγραφίζεται στην επιστροφή
+    const ratio = Math.min(3, window.devicePixelRatio || 1);
     canvas.width = canvas.height = Math.round(side * ratio);
     const map = cardMap(letter, side);
     const still = document.createElement('canvas');

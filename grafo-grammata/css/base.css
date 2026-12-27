@@ -21,8 +21,12 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  -webkit-touch-callout: none;      /* παρατεταμένο πάτημα: όχι μενού συστήματος */
 }
+/* Μόνο κύλιση, όχι μεγέθυνση της σελίδας με δύο δάχτυλα. Γράφεται και σε κάθε περιοχή που κυλά,
+   γιατί εκεί το Safari ξεκινά από την αρχή. Το χαρτί έχει το δικό του, πιο αυστηρό (app.css). */
+html, body, .home-menu, .activity-screen, .rail, .panel__inner, .picker__card, .approval__grid { touch-action: pan-x pan-y; }
+img { -webkit-user-drag: none; }
 
 button { font-family: inherit; color: inherit; cursor: pointer; }
 
@@ -133,3 +137,9 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) {
   .hint { transition: opacity .2s ease, transform .2s ease; }
 }
+
+/* Μήνυμα όταν η πρώτη φόρτωση δεν ολοκληρώνεται (index.html). */
+.startup-note { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; width: min(560px, calc(100% - 32px)); padding: 16px 20px; display: flex; align-items: center; gap: 16px; background: #fff; border: 1px solid #a6c776; border-radius: 16px; box-shadow: 0 12px 32px -12px rgba(38,50,62,.35); font-size: 16px; line-height: 1.4; text-align: left; }
+.startup-note[hidden] { display: none; }
+.startup-note p { margin: 0; flex: 1; }
+.startup-note button { flex: none; }
