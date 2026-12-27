@@ -1,2 +1,2 @@
 // Internal release marker; not displayed in the application.
-export const APP_VERSION = 38;
+export const APP_VERSION = 39;

@@ -254,15 +254,20 @@ function bootstrap() {
   store.subscribe((data, patch) => react(data, patch));
 
   let lastLetterCase = store.get('case') === 'upper' ? 'upper' : 'lower';
+  // Τα γράμματα που διάλεξε ο θεραπευτής μένουν όταν πάει στους αριθμούς και γυρίσει, και αντίστροφα.
+  const chosen = {};
+  document.getElementById('settings-reset')?.addEventListener('click', () => { for (const kind in chosen) delete chosen[kind]; });
   function openActivity(kind) {
     const current = store.all();
     if (current.case !== 'numbers') lastLetterCase = current.case;
     const category = kind === 'numbers' ? 'numbers' : lastLetterCase;
     const sameCategory = category === current.case;
-    const character = sameCategory ? currentLetter(current).char : lettersByCase(category)[0].char;
+    if (!sameCategory) chosen[current.case] = { targetLetters: current.targetLetters, currentChar: current.currentChar };
+    const before = sameCategory ? current : chosen[category];
+    const character = sameCategory ? currentLetter(current).char : before?.currentChar ?? lettersByCase(category)[0].char;
     home.hidden = true; activity.hidden = false; document.body.classList.remove('is-home');
     session.surface.resize();
-    store.update({case:category,currentChar:character,targetLetters:sameCategory ? current.targetLetters : null});
+    store.update({case:category,currentChar:character,targetLetters:before?.targetLetters ?? null});
     if (!session.completed && session.mode !== 'demo') session.input.enable();
     if (session.mode === 'demo') session.replayDemo();
     session._armHelp();

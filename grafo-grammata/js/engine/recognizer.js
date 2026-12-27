@@ -148,6 +148,13 @@ export function reversedStrokes(touches, letter, fit) {
   });
 }
 
+// Το 5 πριν μπει το καπελάκι και το 7 πριν μπει η παύλα: έτσι φαίνονται τη στιγμή που θα περνούσαν ως 3 ή 1.
+const unfinished = new WeakMap();
+function withoutLastLine(letter) {
+  if (!unfinished.has(letter)) unfinished.set(letter, { ...letter, strokes: letter.strokes.slice(0, -1) });
+  return unfinished.get(letter);
+}
+
 export function lookalike(ink, letter) {
   if (ink.length < 4) return null;
   const own = misfit(ink, letter);
@@ -155,7 +162,8 @@ export function lookalike(ink, letter) {
   let best = own / CLEAR_MARGIN, found = null;
   for (const other of lettersByCase(letter.case)) {
     if (other.char === letter.char) continue;
-    const score = misfit(ink, other);
+    let score = misfit(ink, other);
+    if (letter.case === 'numbers' && /[57]$/.test(other.char)) score = Math.min(score, misfit(ink, withoutLastLine(other)));
     if (score < best) { best = score; found = other; }
   }
   return found;

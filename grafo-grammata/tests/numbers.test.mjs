@@ -28,3 +28,16 @@ test('at the smallest size a 5 never counts as a 3, and every number still count
   for(let n=0;n<LETTERS_NUMBERS.length;n++)assert.equal(write(n,n,side,s),true,`${n} @ ${side}px ${s}`);
  }
 });
+// Το 5 πριν μπει το καπελάκι και το 7 πριν μπει η παύλα, γραμμένα λίγο στραβά, έπαιρναν «Μπράβο» ως 3 και ως 1.
+test('a wobbly 5 or 7 still missing its last line is not taken for a 3 or a 1',()=>{
+ const wobble=(line,side,k)=>line.map((p,i)=>({x:p.x+Math.sin(i/7+k)*2.2/side+(k%3-1)*3/side,y:p.y+Math.cos(i/6+k*2)*2.2/side+(k%2?2:-2)/side}));
+ let passed=0,own=0;
+ for(const side of [56,75,300])for(let k=0;k<12;k++)for(const [target,written] of [[3,5],[1,7]]){
+  const px=side===300?75:side; // σε μεγάλο χαρτί το χέρι φεύγει ανάλογα περισσότερο
+  for(const [n,count] of [[written,()=>passed++],[target,()=>own++]]){
+   const t=new Tracer(LETTERS_NUMBERS[target],.4);t.setToleranceFloor(12/side);
+   for(const st of LETTERS_NUMBERS[n].strokes){touch(t,wobble(st.points,px,k));if(t.done){count();break;}}
+  }
+ }
+ assert.ok(passed<=2,`${passed} λάθος από 72`);assert.ok(own>=68,`${own} σωστά από 72`);
+});
