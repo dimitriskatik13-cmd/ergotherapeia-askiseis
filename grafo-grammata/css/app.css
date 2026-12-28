@@ -475,6 +475,8 @@ body.is-home .doc-logo{height:104px}
   .bar-logo{height:66px}
   .activity-toolbar .btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .activity-toolbar .btn{width:54px;padding:6px}
+  /* Κουμπί χωρίς λεζάντα = κύκλος: μικρότερο πέταλο, για να χωρά και η μύτη του μέσα */
+  .activity-toolbar .btn .icon{width:36px;height:36px;padding:8px;position:relative;left:-1px;top:-1px}
 }
 @media(orientation:portrait) and (min-width:601px){.rail{width:auto}.modebtn,.rail__actions .btn{justify-content:flex-start}}
 @media(min-width:601px) and (max-height:760px){.home-menu h1{margin:26px 0 34px;font-size:40px}.home-menu__label{margin-bottom:20px}.btn.menu-start{margin-top:46px}}
