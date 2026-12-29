@@ -101,7 +101,7 @@ test('only the files the app loads are shipped beside it', () => {
 // Αρχείο που δεν έρχεται ποτέ στην πρώτη φόρτωση άφηνε λευκή οθόνη χωρίς εξήγηση.
 test('an app that never starts shows a retry notice, a started one never does', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const code = html.match(/<script>\n([\s\S]*?)<\/script>/)[1];
+  const code = [...html.matchAll(/<script>\n([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('synoidaStartup'));
   const run = ({ children = 0, starts = false }) => {
     const button = {}, note = { hidden: true, querySelector: () => button }; let late, reloads = 0;
     const win = { addEventListener() {} };
