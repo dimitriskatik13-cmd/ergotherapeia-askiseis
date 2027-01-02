@@ -52,11 +52,21 @@ function keepInk(touch, point) {
 const copyInk = (ink) => ink.map((touch) => ({ group: touch.group, points: touch.points.map((p) => ({ ...p })) }));
 const inkCloud = (ink) => cloud(ink.map((touch) => touch.points));
 
+// Στα γράμματα με μακριά ίσια ουρά και μικρή κλίση όλου του γράμματος πηγαίνει την άκρη μακριά
+// από τον οδηγό (το ρ την αντέχει και μόνο του). Δοκιμάζονται λίγες κλίσεις, έως περίπου 12 μοίρες.
+const LONG_TAIL = 'φψμ', LEANS = [0.1, -0.1, 0.2, -0.2];
+/** Η ίδια γραφή ισιωμένη, όπως θα κρινόταν αν το γράμμα δεν έγερνε. */
+function uprights(touches, letter) {
+  if (letter.case !== 'lower' || !LONG_TAIL.includes(letter.char)) return [];
+  const ys = touches.flatMap((t) => t.points.map((p) => p.y)), middle = (Math.min(...ys) + Math.max(...ys)) / 2;
+  return LEANS.map((lean) => touches.map((t) => ({ ...t, points: t.points.map((p) => ({ x: p.x + lean * (p.y - middle), y: p.y })) })));
+}
+
 /** The same attempt, judged by the same rules, after moving it onto the guide. */
-function replay(tracer, fit) {
+function replay(tracer, fit, touches = tracer.ink) {
   const copy = new Tracer(tracer.letter, tracer.strictness, true);
   copy.setToleranceFloor(tracer.tolFloor);
-  for (const { points } of tracer.ink) {
+  for (const { points } of touches) {
     const placed = moved(points, fit);
     copy.beginTouch(placed[0]); copy.feed(placed); copy.endTouch();
     if (copy.done) break;
@@ -586,6 +596,13 @@ class ShapeTracer {
       this.done = true; this.retry = false;
       return this._finished(ink, { type: 'complete' });
     }
+    // Leaning a little: the same rules, on the same ink stood upright.
+    for (const touches of uprights(this.ink, this.letter)) {
+      const straight = inkCloud(touches), fit = wholeLetter(straight, this.letter);
+      if (!fit || !replay(this, fit, touches).done || lookalike(straight, this.letter)) continue;
+      this.done = true; this.retry = false;
+      return this._finished(straight, { type: 'complete' }, touches);
+    }
     if (!this.retry || this.travel > this.totalLength * this.maxTravelRatio) return result;
     // A stroke that belongs to such a letter must not be thrown away before the rest is written.
     const fit = align(ink, this.letter, false);
@@ -596,8 +613,8 @@ class ShapeTracer {
     return { type: 'partial', ...(this.ink.length >= this.samples.length ? { msg: 'Συμπλήρωσε το σχήμα του γράμματος 🙂' } : {}) };
   }
   /** Direction never fails a letter. It is only noted, for the page to show the arrows again. */
-  _finished(ink, result) {
-    this.reversed = reversedStrokes(this.ink.map((touch) => touch.points), this.letter, align(ink, this.letter));
+  _finished(ink, result, touches = this.ink) {
+    this.reversed = reversedStrokes(touches.map((touch) => touch.points), this.letter, align(ink, this.letter));
     return result;
   }
   /** The guide is covered, but by another letter: this ink fades and the next touch starts clean. */

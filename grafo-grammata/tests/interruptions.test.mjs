@@ -75,7 +75,7 @@ function paper() {
 
 test('every button that uncovers the paper guards it at the point of the tap', () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  assert.match(main, /for \(const layer of \[startBtn, settings\.backdrop, settings\.panel, approval\.overlay, picker\.overlay\]\)/);
+  assert.match(main, /for \(const layer of \[startBtn, settings\.backdrop, settings\.panel, approval\.overlay, picker\.overlay, wordDialog\.overlay\]\)/);
   assert.doesNotMatch(main, /ignoreStrayTap\(\)/);
 });
 

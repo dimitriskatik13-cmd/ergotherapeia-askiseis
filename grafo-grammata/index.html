@@ -69,7 +69,7 @@
   var root = document.documentElement, box = document.getElementById('intro');
   if (!root.classList.contains('intro')) { box.remove(); return; }
   // χρώμα, στροφή στο λουλούδι, κουμπί, τι γίνεται το πέταλο ('' = το απαλό λουλούδι στη γωνία)
-  var petals = [['#8DC63F', 0, '#choose-letters', '.menu-petal'], ['#00AEEF', 90, '#choose-numbers', '.menu-petal'], ['#ED1C24', 180, '', ''], ['#F7941D', 270, '', '']], order = [0, 1, 2, 3], show = '.doc-header, .home-menu > *:not(.home-menu__choices), .app-footer';
+  var petals = [['#8DC63F', 0, '#choose-letters', '.menu-petal'], ['#00AEEF', 90, '#choose-numbers', '.menu-petal'], ['#ED1C24', 180, '', ''], ['#F7941D', 270, '#choose-words', '.menu-petal']], order = [0, 1, 2, 3], show = '.doc-header, .home-menu > *:not(.home-menu__choices), .app-footer';
   var FLY = 700, LAST_CALL = 4500, running = [], over = false, size = Math.min(128, innerWidth * .27);
   function run(el, frames, options) { options.fill = options.fill || 'both'; var a = el.animate(frames, options); running.push(a); return a; }
   function end() {

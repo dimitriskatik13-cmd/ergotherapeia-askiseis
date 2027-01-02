@@ -23,14 +23,17 @@ export function dotAt(lines, ms) {
 }
 
 /** Το γράμμα γεμίζει την κάρτα· ο περισσότερος χώρος μένει πάνω, όπου μπαίνουν οι αριθμοί. */
-export function cardMap(letter, side, margin = 0.14) {
+export function cardMap(letter, side, margin = 0.14, badges = side < 130 ? 26 : 0) {
   const points = letter.strokes.flatMap((s) => s.points), xs = points.map((p) => p.x), ys = points.map((p) => p.y);
   const left = Math.min(...xs) - margin, right = Math.max(...xs) + margin, top = Math.min(...ys) - margin * 1.55, bottom = Math.max(...ys) + margin / 2;
-  const scale = side / Math.max(right - left, bottom - top);
+  // Στη μικρή κάρτα του κινητού ο αριθμός έχει σταθερό μέγεθος: θέλει τόσα px πάνω από το γράμμα.
+  const tall = Math.max(...ys) + margin / 2 - Math.min(...ys);
+  const scale = Math.min(side / Math.max(right - left, bottom - top), (side - badges) / tall);
+  const low = badges ? side - (Math.max(...ys) + margin / 2) * scale : side / 2 - (top + bottom) / 2 * scale;
   return {
     side: scale,
     tx: (x) => side / 2 + (x - (left + right) / 2) * scale,
-    ty: (y) => side / 2 + (y - (top + bottom) / 2) * scale,
+    ty: (y) => y * scale + low,
     s: (v) => v * scale,
   };
 }

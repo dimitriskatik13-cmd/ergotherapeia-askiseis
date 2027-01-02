@@ -50,9 +50,9 @@ export function helpFlags(level) {
 
 /** Γραμμές τετραδίου. type: 'none' | 'single' | 'double'. Απλώνουν σε όλο το
  *  πλάτος του καμβά (σαν σελίδα τετραδίου), στις θέσεις ζωνών του map. */
-export function drawNotebookLines(ctx, w, h, map, zones, type = 'double') {
+export function drawNotebookLines(ctx, w, h, map, zones, type = 'double', margin = 16) {
   if (type === 'none') return;
-  const x0 = 16, x1 = w - 16;
+  const x0 = margin, x1 = w - margin;
   const lineAt = (y, dashed = false, strong = false) => {
     ctx.save();
     ctx.beginPath();

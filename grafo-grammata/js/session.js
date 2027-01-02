@@ -8,13 +8,17 @@ import { InputController } from './engine/input.js';
 import { Pencil } from './engine/pencil.js';
 import { Tracer } from './engine/tracer.js';
 import { Animator } from './engine/animator.js';
-import { renderGuide, letterContentBottom, letterContentCenter, drawStrokeHelp } from './engine/guide.js';
+import { renderGuide, letterContentBottom, letterContentCenter, drawStrokeHelp, drawNotebookLines } from './engine/guide.js';
+import { wordTracer, drawInk, drawWordAround, wordPicture, wordLines } from './word.js';
 
 const INK_COLOR = '#3a3f45';
 const STALE_COLOR = '#c8c9cb'; // το INK_COLOR στο 28%, όπως το .has-stale-ink
 const HELP_AFTER_MS = 5000;    // παύση χωρίς γραφή
 // Διπλό πάτημα σε κουμπί: πόσο κοντά πέφτει το δεύτερο, και πόση κίνηση δείχνει ότι είναι γραφή.
 const STRAY_NEAR_PX = 60, WRITING_PX = 8;
+// Λέξη: τόσο έξω από το γράμμα που γράφεται τώρα, το άγγιγμα ανήκει σε άλλο γράμμα.
+// Στα μικρά γράμματα αυτό θα ήταν λίγα px και θα απέκλειε και τον αριθμό ① του ίδιου του γράμματος.
+const NEXT_LETTER = 0.1, NEXT_LETTER_PX = 18;
 
 export class Session {
   constructor(container, phonemes, hintEl, feedback) {
@@ -29,6 +33,11 @@ export class Session {
     this.pencil = null;
     this.completed = false;
     this.onComplete = null;       // callback(letter)
+    this.word = null;             // η λέξη, ή null για σκέτο γράμμα
+    this.step = 0;                // λέξη στο «Ακολούθησε»: ποιο γράμμα ή τόνος γράφεται τώρα
+    this.wordInk = [];            // λέξη: η γραφή κάθε βήματος που τελείωσε
+    this.wordReversed = null;     // λέξη: το πρώτο γράμμα με γραμμή ανάποδα
+    this.onStep = null;           // callback(letter)
     this.input = new InputController(this.surface, {
       onDown: (p) => this._down(p),
       onMove: (ps, ahead) => this._move(ps, ahead),
@@ -77,21 +86,26 @@ export class Session {
     this._start();
   }
 
-  /** Όρισε γράμμα ΚΑΙ mode μαζί με ΜΙΑ επανεκκίνηση. */
-  configure({ letter, mode }) {
-    if ((!letter || letter === this.letter) && (!mode || mode === this.mode)) return;
-    if (letter) this.letter = letter;
+  /** Όρισε γράμμα (ή λέξη) ΚΑΙ mode μαζί με ΜΙΑ επανεκκίνηση. */
+  configure({ letter, mode, word = null }) {
+    const sameWord = word === (this.word || null);
+    if (sameWord && (word || !letter || letter === this.letter) && (!mode || mode === this.mode)) return;
+    this.word = word;
+    if (!word && !sameWord) this.surface.setWord(null);
+    if (letter && !word) this.letter = letter;
     if (mode) this.mode = mode;
     this._start();
   }
 
   /** (Επαν)εκκίνηση της τρέχουσας άσκησης με βάση mode/letter/settings. */
   _start() {
+    if (this.word) this._openWord();
     if (!this.letter || !this.settings) return;
     this._audioAttempt = (this._audioAttempt || 0) + 1;
     this.phonemes.stop?.();
     this._stopAnim();
-    this.surface.setContent(letterContentBottom(this.letter), letterContentCenter(this.letter));
+    if (this.word) this.surface.setContent(this.word.bottom, (this.word.top + this.word.bottom) / 2);
+    else this.surface.setContent(letterContentBottom(this.letter), letterContentCenter(this.letter));
     this.surface.clear('ink');
     this.feedback.stop();
     this.feedback.clearHint();
@@ -104,7 +118,7 @@ export class Session {
     this._armsSeen = null;
 
     const tracerActive = this.mode === 'trace';
-    this.tracer = tracerActive ? new Tracer(this.letter, this.settings.strictness) : null;
+    this.tracer = tracerActive ? this._newTracer() : null;
     if (this.tracer) this.tracer.setToleranceFloor(12 / this.surface.map.side);
 
     this._hideHelp();
@@ -119,6 +133,53 @@ export class Session {
     }
   }
 
+  // ── Λέξη ───────────────────────────────────────────────────────────────────
+  // Στο «Ακολούθησε» το παιδί γράφει ένα γράμμα τη φορά, με τον κανονικό του έλεγχο.
+  // Στην επίδειξη και στην ελεύθερη γραφή όλη η λέξη είναι ένα σχήμα.
+  _openWord() { this.wordInk = []; this.wordReversed = null; this._placeStep(0); }
+  _placeStep(step) {
+    const now = this.mode === 'trace' ? this.word.steps[step] : null;
+    this.step = step;
+    this.letter = now ? now.letter : this.word.whole;
+    this.surface.setWord({ width: this.word.width, height: this.word.bottom - this.word.top, off: now ? now.off : 0 });
+  }
+  _newTracer() {
+    return this.word ? wordTracer(this.letter, this.settings.strictness) : new Tracer(this.letter, this.settings.strictness);
+  }
+  /** Το γράμμα έγινε: η γραφή του μένει στη θέση του και σειρά έχει το επόμενο. false στο τελευταίο. */
+  _nextStep() {
+    if (!this.word || this.mode !== 'trace') return false;
+    this.wordInk[this.step] = this.inkHistory;
+    if (!this.wordReversed && this.tracer.reversed?.length) this.wordReversed = { letter: this.letter.plain || this.letter, lines: this.tracer.reversed };
+    if (this.step >= this.word.steps.length - 1) return false;
+    this._placeStep(this.step + 1);
+    this.inkHistory = [];
+    this._armsSeen = null;
+    this._setInkStale(false);
+    this.tracer = this._newTracer();
+    this.tracer.setToleranceFloor(12 / this.surface.map.side);
+    this.feedback.clearHint();
+    this._hideHelp();
+    this.surface.clear('ink');
+    this._redrawGuide();
+    this._armHelp();
+    this.onStep?.(this.letter);
+    return true;
+  }
+  /** Άγγιγμα πάνω σε άλλο γράμμα της λέξης: δεν γράφει, για να μη χαλάσει ό,τι έχει ήδη γίνει στο τωρινό. */
+  _onOtherLetter(p) {
+    if (!this.word || this.mode !== 'trace') return false;
+    const { steps, chars } = this.word, { index, left, right } = steps[this.step];
+    const beside = Math.max(NEXT_LETTER, NEXT_LETTER_PX / this.surface.map.side);
+    // Πριν από το πρώτο και μετά το τελευταίο γράμμα δεν υπάρχει άλλο να χαλάσει.
+    return (index > 0 && p.x < left - beside) || (index < chars - 1 && p.x > right + beside);
+  }
+  /** Η γραφή όλης της λέξης, με τη θέση κάθε κομματιού. */
+  _wordParts() {
+    if (this.mode !== 'trace') return [{ off: 0, ink: this.inkHistory }];
+    return this.word.steps.map(({ off }, i) => ({ off, ink: this.wordInk[i] || [] }));
+  }
+
   _effectiveLevel() {
     if (this.mode === 'demo' || this.mode === 'trace') return 1;
     if (this.mode === 'free') return 4;
@@ -129,11 +190,18 @@ export class Session {
     if (!this.letter || !this.settings) return;
     const surf = this.surface;
     surf.clear('guide');
+    if (this.word) {
+      // Οι γραμμές κάτω από όλα, μετά οι άλλες θέσεις, και το τωρινό γράμμα από πάνω.
+      drawNotebookLines(surf.ctx('guide'), surf.w, surf.h, surf.lineMap, this.letter.zones, wordLines(this.settings.lines));
+      if (this.mode === 'trace') drawWordAround(surf.ctx('guide'), surf.wordMap, this.word, this.step, this.wordInk);
+    }
     renderGuide(surf.ctx('guide'), surf.w, surf.h, this.letter, {
+      // Βέλη και αριθμοί σε όλη τη λέξη μαζί θα την έκρυβαν: στην επίδειξη φαίνεται μόνο το σχήμα.
+      ...(this.word && this.mode === 'demo' ? { force: { guide: true } } : {}),
       map: surf.map,
       lineMap: surf.lineMap,
       level: this._effectiveLevel(),
-      lines: this.settings.lines,
+      lines: this.word ? 'none' : this.settings.lines,
     });
     this._drawHelp();
   }
@@ -181,13 +249,7 @@ export class Session {
 
   _redrawInk() {
     this.surface.clear('ink');
-    const ctx = this.surface.ctx('ink');
-    for (const stroke of this.inkHistory || []) {
-      const pen = new Pencil(ctx, this.surface.map, stroke.stale ? { ...stroke.opts, color: STALE_COLOR } : stroke.opts);
-      pen.begin(stroke.points[0]);
-      pen.extend(stroke.points.slice(1));
-      pen.end();
-    }
+    drawInk(this.surface.ctx('ink'), this.surface.map, this.inkHistory || [], STALE_COLOR);
   }
 
   _redrawAll() {
@@ -203,7 +265,7 @@ export class Session {
         if (!this.completed) this.input.enable();
       }
       this._redrawInk();
-      if (this.completed) this.feedback?.showCompleted?.(this.letter, this.inkHistory);
+      if (this.completed) this.feedback?.showCompleted?.(this.letter, this.inkHistory, this._wordPicture());
     }
   }
 
@@ -212,6 +274,11 @@ export class Session {
     this._held = null;
     if (this.completed) return;
     if (this._maybeStrayTap(p)) { this._held = [p]; return; }
+    if (this._onOtherLetter(p)) {
+      this.feedback.hint(this.letter.marks ? (this.letter.strokes[this.tracer.active].dot ? 'Πρώτα οι τελείες 🙂' : 'Πρώτα ο τόνος 🙂') : `Πρώτα τελείωσε το ${this.letter.char} 🙂`);
+      this._showHelp();
+      return;
+    }
     this._beginStroke(p);
   }
 
@@ -324,7 +391,8 @@ export class Session {
   _interruptStroke(preserveTouch = false) {
     this._held = null;
     if (!this.pencil) return;
-    if (!preserveTouch && !['pen', 'mouse'].includes(this.activeStroke?.points[0]?.type)) {
+    // Μισός τόνος δεν κρίνεται ποτέ, άρα δεν μένει σκούρος στο χαρτί.
+    if (this.letter?.marks || (!preserveTouch && !['pen', 'mouse'].includes(this.activeStroke?.points[0]?.type))) {
       this._cancelStroke();
       return;
     }
@@ -361,6 +429,7 @@ export class Session {
   // ── Ολοκλήρωση ──────────────────────────────────────────────────────────────
   _completeInternal() {
     if (this.completed) return;
+    if (this._nextStep()) return;
     this.completed = true;
     this._hideHelp();
     this.input.disable();
@@ -387,7 +456,14 @@ export class Session {
   get reversedLines() { return this.completed && this.tracer?.reversed || []; }
 
   _celebrate() {
-    this.feedback.celebrate(this.letter, this.inkHistory);
+    this.feedback.celebrate(this.letter, this.inkHistory, this._wordPicture());
+  }
+  _wordPicture() { return this.word ? (side) => wordPicture(this.word, this._wordParts(), side, this.settings.lines) : null; }
+
+  /** Ποιο γράμμα είχε γραμμή ανάποδα. Στη λέξη, το πρώτο που βρέθηκε. */
+  get directionNote() {
+    if (!this.word) return { letter: this.letter, lines: this.reversedLines };
+    return this.completed && this.wordReversed || { letter: this.letter, lines: [] };
   }
 
   /** Το ΜΟΝΟ σημείο που παίζει φώνημα: το κουμπί 🔊 Φώνημα του θεραπευτή. */
@@ -411,6 +487,12 @@ export class Session {
     this.pencil = null;
     this.activeStroke = null;
     this.inkHistory = [];
+    if (this.word) {   // «Καθαρισμός»: η λέξη από την αρχή
+      this._openWord();
+      this.tracer = this.tracer && this._newTracer();
+      this.tracer?.setToleranceFloor(12 / this.surface.map.side);
+      this.onStep?.(this.letter);
+    }
     this._stopAnim();
     this.surface.clear('ink');
     this.feedback.stop();

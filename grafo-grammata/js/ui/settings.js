@@ -4,6 +4,7 @@
 // πόσο αυστηρά ελέγχεται) · Χέρι και Pencil.
 // Γράφει κατευθείαν στο store· το main.js αντιδρά μέσω subscribe.
 // ─────────────────────────────────────────────────────────────────────────────
+import { wordLines } from '../word.js';
 import { el, clear, modalFocus } from './dom.js';
 import { lettersByCase } from '../letters/index.js';
 
@@ -88,7 +89,7 @@ function group(title, fields) {
   ]);
 }
 
-export function buildSettings({ store, icon, onOpenApproval }) {
+export function buildSettings({ store, icon, onOpenApproval, isWord = () => false }) {
   const panel = el('aside', { class: 'panel', id: 'panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'settings-title', 'aria-hidden': 'true', tabindex: '-1' });
   const backdrop = el('button', {class:'settings-backdrop',type:'button','aria-label':'Κλείσιμο ρυθμίσεων',tabindex:'-1'});
   backdrop.hidden = true;
@@ -151,6 +152,11 @@ export function buildSettings({ store, icon, onOpenApproval }) {
 
   /** Τι γράφει το παιδί. */
   function practice(isNum) {
+    const reps = (label) => segmented(label,
+      [{ label: '1', value: 1 }, { label: '3', value: 3 }, { label: '5', value: 5 }],
+      () => store.get('reps'), (v) => store.set('reps', v), 'field--inline');
+    // Στις λέξεις τα γράμματα τα ορίζει η λέξη.
+    if (isWord()) return [group(null, [reps('Επαναλήψεις ανά λέξη')])];
     // The home menu selects letters or numbers; letter settings select case.
     const caseField = isNum ? [] : [segmented('Σετ',
       [{ label: 'Πεζά', value: 'lower' }, { label: 'Κεφαλαία', value: 'upper' }],
@@ -164,24 +170,22 @@ export function buildSettings({ store, icon, onOpenApproval }) {
     return [group(null, [
       ...caseField,
       buildLetterChips(store),
-      segmented(isNum ? 'Επαναλήψεις ανά αριθμό' : 'Επαναλήψεις ανά γράμμα',
-        [{ label: '1', value: 1 }, { label: '3', value: 3 }, { label: '5', value: 5 }],
-        () => store.get('reps'), (v) => store.set('reps', v), 'field--inline'),
+      reps(isNum ? 'Επαναλήψεις ανά αριθμό' : 'Επαναλήψεις ανά γράμμα'),
     ])];
   }
 
   /** Πόσο αυστηρός είναι ο έλεγχος και πώς φαίνεται η σελίδα. */
   function level(isNum) {
     return [
-      group(isNum ? 'Αριθμός' : 'Γράμμα', [
+      group(isWord() ? 'Λέξη' : isNum ? 'Αριθμός' : 'Γράμμα', [
         slider(isNum ? 'Αυστηρότητα ελέγχου' : 'Ακρίβεια σχήματος', 'Χαλαρή', 'Αυστηρή',
           () => store.get('strictness'), (v) => store.set('strictness', v)),
         // Μέγεθος: το ελάχιστο ≈ κανονικό γράμμα σε τετράδιο Α5.
-        slider(isNum ? 'Μέγεθος αριθμού' : 'Μέγεθος γράμματος', 'Τετράδιο Α5', 'Μεγάλο',
+        slider(isWord() ? 'Μέγεθος λέξης' : isNum ? 'Μέγεθος αριθμού' : 'Μέγεθος γράμματος', 'Τετράδιο Α5', 'Μεγάλο',
           () => store.get('letterSize'), (v) => store.set('letterSize', v)),
         segmented('Γραμμές τετραδίου',
-          [{ label: 'Καμία', value: 'none' }, { label: 'Απλή', value: 'single' }, { label: 'Διπλή', value: 'double' }],
-          () => store.get('lines'), (v) => store.set('lines', v)),
+          [...(isWord() ? [] : [{ label: 'Καμία', value: 'none' }]), { label: 'Απλή', value: 'single' }, { label: 'Διπλή', value: 'double' }],
+          () => (isWord() ? wordLines(store.get('lines')) : store.get('lines')), (v) => store.set('lines', v)),
       ]),
       group('Μολύβι και επίδειξη', [
         slider('Πάχος γραμμής', 'Λεπτό', 'Παχύ',

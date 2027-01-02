@@ -9,6 +9,7 @@ import { buildSettings } from './ui/settings.js';
 import { buildApproval } from './ui/approval.js';
 import { buildDirectionNote } from './ui/direction-note.js';
 import { buildPicker } from './ui/picker.js';
+import { buildWordDialog } from './ui/word-dialog.js';
 import { buildUpdateNote, watchUpdates } from './updates.js';
 import { el, clear, ignoreSecondTap } from './ui/dom.js';
 import { lettersByCase, findLetter } from './letters/index.js';
@@ -89,7 +90,8 @@ function bootstrap() {
   const clearBtn = el('button', { class: 'btn btn--soft', type: 'button' }, [icon('ic-refresh'),'Καθαρισμός']);
   const phonBtn = el('button', { class: 'btn btn--listen', type: 'button' }, [icon('ic-speaker'),waves(),'Φώνημα']);
   const replayBtn = el('button', { class: 'btn btn--soft', type: 'button' }, [icon('ic-refresh'),'Επίδειξη ξανά']);
-  const actions = el('div', { class: 'rail__actions' }, [doneBtn, clearBtn, phonBtn, replayBtn]);
+  const wordBtn = el('button', { class: 'btn btn--soft', type: 'button', id: 'new-word' }, [icon('ic-pencil'),'Νέα λέξη']);
+  const actions = el('div', { class: 'rail__actions' }, [doneBtn, clearBtn, phonBtn, replayBtn, wordBtn]);
 
   const rail = el('aside', { class: 'rail' }, [letterRow, modesWrap, actions]);
 
@@ -97,13 +99,14 @@ function bootstrap() {
 
   const lettersChoice = el('button', {class:'menu-choice',type:'button',id:'choose-letters','aria-pressed':'false'}, [el('span',{class:'menu-petal','aria-hidden':'true'},['α']),'Γράμματα']);
   const numbersChoice = el('button', {class:'menu-choice',type:'button',id:'choose-numbers','aria-pressed':'false'}, [el('span',{class:'menu-petal','aria-hidden':'true'},['1']),'Αριθμοί']);
+  const wordsChoice = el('button', {class:'menu-choice',type:'button',id:'choose-words','aria-pressed':'false'}, [el('span',{class:'menu-petal','aria-hidden':'true'},['αβγ']),'Λέξεις']);
   let selectedActivity = null;
   const startBtn = el('button', {class:'btn menu-start',type:'button',id:'start-activity'}, ['Ξεκίνα']);
   startBtn.disabled = true;
   const home = el('section', {class:'home-menu',id:'home-screen','aria-labelledby':'home-title'}, [
     el('h1', {id:'home-title',tabindex:'-1'}, ['Γράφω Γράμματα']),
     el('p', {class:'home-menu__label'}, ['Επίλεξε δραστηριότητα']),
-    el('div', {class:'home-menu__choices',role:'group','aria-label':'Δραστηριότητα'}, [lettersChoice,numbersChoice]),
+    el('div', {class:'home-menu__choices',role:'group','aria-label':'Δραστηριότητα'}, [lettersChoice,numbersChoice,wordsChoice]),
     startBtn,
   ]);
   const activity = el('div', {class:'activity-screen',id:'activity-screen'}, [toolbar,stage]);
@@ -125,6 +128,11 @@ function bootstrap() {
   const session = new Session(paper, phonemes, hint, feedback);
   feedback.surface = session.surface;        // ο feedback χρειάζεται το ίδιο surface
 
+  // ── Λέξη ─────────────────────────────────────────────────────────────────────
+  // wordMode: η δραστηριότητα «Λέξεις». Η λέξη ζει μόνο εδώ, όχι στις αποθηκευμένες ρυθμίσεις.
+  let wordMode = false, word = null;
+  session.onStep = (letter) => { if (letter.phonemeAudio) phonemes.warm(letter.phonemeAudio); };   // όλη η λέξη μαζί δεν έχει ήχο
+
   // ── Μετά την ολοκλήρωση: «Ξανά» / «Επόμενο» πάνω στο χαρτί ──────────────────
   const REWARD_MS = 2000;     // όσο κρατά το «Μπράβο»· τα κουμπιά δεν το σκεπάζουν
   let repsDone = 0, actionsTimer = null;
@@ -137,8 +145,10 @@ function bootstrap() {
     actionsTimer = null;
     if (!session.completed) return;
     const data = store.all(), reps = data.reps, done = Math.min(repsDone, reps);
-    const hasNext = activeList(data).length > 1;
-    const reversed = session.reversedLines;
+    const hasNext = wordMode || activeList(data).length > 1;
+    const { letter, lines: reversed } = session.directionNote;
+    nextPaperBtn.lastChild.textContent = wordMode ? 'Νέα λέξη' : 'Επόμενο';
+    paperActions.classList.toggle('is-word', wordMode);
     // Όσο μένουν επαναλήψεις, ή όταν μόλις έδειξε τη φορά, προτείνεται το «Ξανά», μετά το «Επόμενο».
     const again = done < reps || !hasNext || reversed.length > 0;
     againBtn.className = 'btn ' + (again ? 'btn--cta' : 'btn--ghost');
@@ -148,7 +158,7 @@ function bootstrap() {
     repDots.setAttribute('aria-label', `${done} από ${reps}`);
     repDots.replaceChildren(...Array.from({ length: reps }, (_, i) => el('span', { class: i < done ? 'is-done' : '' })));
     paperActions.hidden = false;
-    direction.show(session.letter, reversed);
+    direction.show(letter, reversed);
   }
   session.onComplete = () => {
     doneBtn.classList.add('is-done');
@@ -164,7 +174,7 @@ function bootstrap() {
 
   // ── Settings panel + Approval ────────────────────────────────────────────────
   const approval = buildApproval(store);
-  const settings = buildSettings({ store, icon, onOpenApproval: approval.open });
+  const settings = buildSettings({ store, icon, onOpenApproval: approval.open, isWord: () => wordMode });
   document.body.append(settings.backdrop, settings.panel);
   document.body.appendChild(approval.overlay);
   gear.addEventListener('click', settings.open);
@@ -197,7 +207,10 @@ function bootstrap() {
   }
   prevBtn.addEventListener('click', () => stepLetter(-1));
   nextBtn.addEventListener('click', () => stepLetter(1));
-  nextPaperBtn.addEventListener('click', (event) => { stepLetter(1); session.ignoreStrayTap(event); });
+  nextPaperBtn.addEventListener('click', (event) => {
+    if (wordMode) { wordDialog.open(); return; }
+    stepLetter(1); session.ignoreStrayTap(event);
+  });
 
   // ── Γρήγορη επιλογή: πάτημα στο μεγάλο γράμμα ────────────────────────────────
   const picker = buildPicker({
@@ -207,20 +220,33 @@ function bootstrap() {
     onPick: (char) => store.set('currentChar', char),
   });
   document.body.appendChild(picker.overlay);
-  bigLetter.addEventListener('click', picker.open);
+  // Νέα λέξη: κλείσιμο χωρίς λέξη γυρίζει στην αρχική, αλλιώς μένει η προηγούμενη.
+  const wordDialog = buildWordDialog({
+    icon,
+    onStart: (next) => { word = next; repsDone = 0; hidePaperActions(); react(store.all(), null); },
+    onCancel: () => { if (!word) showHome(); },
+  });
+  document.body.appendChild(wordDialog.overlay);
+  wordBtn.addEventListener('click', wordDialog.open);
+  bigLetter.addEventListener('click', () => (wordMode ? wordDialog : picker).open());
   // Κουμπιά που αποκαλύπτουν το χαρτί: το δεύτερο πάτημα ενός διπλού πέφτει πάνω του.
-  for (const layer of [startBtn, settings.backdrop, settings.panel, approval.overlay, picker.overlay]) {
+  for (const layer of [startBtn, settings.backdrop, settings.panel, approval.overlay, picker.overlay, wordDialog.overlay]) {
     layer.addEventListener('click', (event) => session.ignoreStrayTap(event));
   }
   ignoreSecondTap(document);
+  // Enter που μένει πατημένο δεν πατά και το κουμπί της επόμενης οθόνης.
+  document.addEventListener('keydown', (event) => { if (event.repeat && event.key === 'Enter') event.preventDefault(); });
   // Έξοδος από την εφαρμογή στη μέση μιας γραμμής: το σήκωμα μπορεί να μην έρθει ποτέ.
   document.addEventListener('visibilitychange', () => { if (document.hidden) session.input.interrupt(); });
 
   // ── UI sync ──────────────────────────────────────────────────────────────────
   function updateUI(data) {
-    bigLetter.textContent = data.currentChar;
+    bigLetter.textContent = wordMode ? word?.text ?? '' : data.currentChar;
+    rail.classList.toggle('is-word', wordMode);
+    paper.classList.toggle('is-empty', wordMode && !word);
+    if (wordMode) bigLetter.style.setProperty('--letters', Math.max(4, word?.chars ?? 4)); else bigLetter.style.removeProperty('--letters');
     const isNumber = data.case === 'numbers';
-    bigLetter.setAttribute('aria-label', `${isNumber ? 'Επιλογή αριθμού' : 'Επιλογή γράμματος'}: ${data.currentChar}`);
+    bigLetter.setAttribute('aria-label', wordMode ? `Αλλαγή λέξης: ${word?.text ?? ''}` : `${isNumber ? 'Επιλογή αριθμού' : 'Επιλογή γράμματος'}: ${data.currentChar}`);
     penOnlyNote.hidden = !data.penOnly;
     prevBtn.setAttribute('aria-label', isNumber ? 'Προηγούμενος αριθμός' : 'Προηγούμενο γράμμα');
     nextBtn.setAttribute('aria-label', isNumber ? 'Επόμενος αριθμός' : 'Επόμενο γράμμα');
@@ -229,11 +255,13 @@ function bootstrap() {
       m.btn.classList.toggle('is-active', m.value === data.mode);
       m.btn.setAttribute('aria-pressed', String(m.value === data.mode));
     });
+    phonBtn.hidden = wordMode && data.mode !== 'trace';   // ο ήχος του γράμματος που γράφεται τώρα
+    wordBtn.hidden = !wordMode;
     replayBtn.style.display = data.mode === 'demo' ? '' : 'none';
     doneBtn.hidden = data.mode !== 'free';
     doneBtn.classList.toggle('is-done', session.completed);
     document.body.classList.toggle('hand-left', data.hand === 'left');
-    const many = activeList(data).length > 1;
+    const many = wordMode || activeList(data).length > 1;
     prevBtn.disabled = nextBtn.disabled = bigLetter.disabled = !many;
     if (!paperActions.hidden) showPaperActions();
   }
@@ -242,11 +270,11 @@ function bootstrap() {
     session.applySettings(data);
     const restart = !patch || ('currentChar' in patch) || ('mode' in patch) || ('case' in patch) || ('targetLetters' in patch);
     if (restart) {
-      const before = session.letter, mode = session.mode;
-      session.configure({ letter: currentLetter(data), mode: data.mode });
-      // Νέο γράμμα ή τρόπος: οι επαναλήψεις μετρούν από την αρχή.
-      if (session.letter !== before || session.mode !== mode) { repsDone = 0; hidePaperActions(); }
-      if (session.letter !== before) phonemes.warm(session.letter.phonemeAudio);
+      const before = session.letter, mode = session.mode, wordBefore = session.word;
+      session.configure({ letter: currentLetter(data), mode: data.mode, word: wordMode ? word : null });
+      // Νέο γράμμα, λέξη ή τρόπος: οι επαναλήψεις μετρούν από την αρχή.
+      if (word ? session.word !== wordBefore || session.mode !== mode : session.letter !== before || session.mode !== mode) { repsDone = 0; hidePaperActions(); }
+      if (session.letter !== before && session.letter.phonemeAudio) phonemes.warm(session.letter.phonemeAudio);
     }
     updateUI(data);
   }
@@ -265,6 +293,7 @@ function bootstrap() {
     if (!sameCategory) chosen[current.case] = { targetLetters: current.targetLetters, currentChar: current.currentChar };
     const before = sameCategory ? current : chosen[category];
     const character = sameCategory ? currentLetter(current).char : before?.currentChar ?? lettersByCase(category)[0].char;
+    wordMode = kind === 'words'; word = null;
     home.hidden = true; activity.hidden = false; document.body.classList.remove('is-home');
     session.surface.resize();
     store.update({case:category,currentChar:character,targetLetters:before?.targetLetters ?? null});
@@ -272,6 +301,7 @@ function bootstrap() {
     if (session.mode === 'demo') session.replayDemo();
     session._armHelp();
     homeBtn.focus();
+    if (wordMode) wordDialog.open({ empty: true });   // η λέξη του προηγούμενου παιδιού δεν φαίνεται στο επόμενο
   }
   function showHome() {
     phonemes.stop();
@@ -283,7 +313,7 @@ function bootstrap() {
   }
   function selectActivity(kind) {
     selectedActivity = kind;
-    for (const [button, value] of [[lettersChoice,'letters'],[numbersChoice,'numbers']]) {
+    for (const [button, value] of [[lettersChoice,'letters'],[numbersChoice,'numbers'],[wordsChoice,'words']]) {
       button.classList.toggle('is-selected', kind === value);
       button.setAttribute('aria-pressed', String(kind === value));
     }
@@ -291,6 +321,7 @@ function bootstrap() {
   }
   lettersChoice.addEventListener('click', () => selectActivity('letters'));
   numbersChoice.addEventListener('click', () => selectActivity('numbers'));
+  wordsChoice.addEventListener('click', () => selectActivity('words'));
   startBtn.addEventListener('click', () => { if (selectedActivity) openActivity(selectedActivity); });
   homeBtn.addEventListener('click', showHome);
   // Το Safari δείχνει το πάτημα (:active) μόνο όταν υπάρχει ακροατής αφής.

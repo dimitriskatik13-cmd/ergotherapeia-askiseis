@@ -55,12 +55,19 @@ export class Feedback {
     return right > left && bottom > top ? { left, top, width: right - left, height: bottom - top } : null;
   }
 
-  showCompleted(letter, strokes = []) {
+  /** word: στις λέξεις, η συνάρτηση που ζωγραφίζει ολόκληρη τη λέξη με τη γραφή του παιδιού. */
+  showCompleted(letter, strokes = [], word = null) {
     this._preview?.remove();
     const ink = this.surface.layers.ink;
-    const box = this.surface.map ? this._bounds(letter, strokes) : null;
-    const canvas = document.createElement('canvas');
-    if (box) {
+    const box = this.surface.map && !word ? this._bounds(letter, strokes) : null;
+    const canvas = document.createElement('canvas'), picture = word?.(this.surface.map.side);
+    if (picture) {
+      const { dpr } = this.surface;
+      canvas.width = Math.round(picture.width * dpr); canvas.height = Math.round(picture.height * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      picture.draw(ctx);
+    } else if (box) {
       // Draw the original model and the child's ink in the SAME coordinate
       // system, cropped to their union. Never move/scale either independently.
       canvas.width = box.width; canvas.height = box.height;
@@ -76,16 +83,16 @@ export class Feedback {
       canvas.width = canvas.height = 1;
     }
     const preview = document.createElement('div');
-    preview.className='completed-letter';preview.setAttribute('role','img');
-    preview.setAttribute('aria-label',`Ολοκληρώθηκε: ${letter.char}`);
+    preview.className='completed-letter'+(word?' is-word':'');preview.setAttribute('role','img');
+    preview.setAttribute('aria-label',`Ολοκληρώθηκε: ${picture?.text ?? letter.char}`);
     preview.setAttribute('aria-description','Αρχικό πρότυπο με τη γραφή του παιδιού από πάνω');
     preview.append(canvas);this.surface.el.append(preview);
     this.surface.el.classList.add('has-completion-preview');this._preview=preview;
   }
 
-  celebrate(letter, strokes) {
+  celebrate(letter, strokes = [], word = null) {
     this.stop();
-    this.showCompleted(letter, strokes);
+    this.showCompleted(letter, strokes, word);
     this._preview.classList.add('is-new');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,colors=['#8DC63F','#00AEEF','#F7941D','#ED1C24'];
     const layer=document.createElement('div');layer.className='success-celebration'+(reduced?' reduced':'');
@@ -95,12 +102,12 @@ export class Feedback {
     document.body.append(layer);
     // Στον άδειο χώρο του χαρτιού: αριστερά από την ολοκληρωμένη γραφή, στο κινητό πάνω από αυτήν.
     const paper=this.surface.el.getBoundingClientRect(),shown=this._preview.getBoundingClientRect(),phone=innerWidth<=600;
-    const right=phone?paper.right:shown.left,width=right-paper.left,clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+    const right=phone||word?paper.right:shown.left,width=right-paper.left,clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
     layer.style.setProperty('--x',Math.round(paper.left+width/2)+'px');
-    layer.style.setProperty('--y',Math.round(paper.top+paper.height*(phone?.28:.5))+'px');
+    layer.style.setProperty('--y',Math.round(paper.top+paper.height*(word?.66:phone?.28:.5))+'px');
     // Κομφετί από τις δύο κάτω γωνίες του χαρτιού, πάντα κάτω από τη λέξη και αριστερά από τη γραφή.
-    const side=width/2-24,base=paper.top+paper.height*.95,word=layer.querySelector('.success-emblem').offsetHeight/2;
-    const rise=clamp(base-(paper.top+paper.height/2+word)-30,0,340);
+    const side=width/2-24,base=paper.top+paper.height*.95,emblem=layer.querySelector('.success-emblem').offsetHeight/2;
+    const rise=clamp(base-(paper.top+paper.height*(word?.66:.5)+emblem)-30,0,340);
     if(!reduced&&!phone&&rise>90)for(let i=0;i<40;i++){
       const mirror=i%2,step=(i*7)%20,piece=document.createElement('i'),bit=document.createElement('b');
       piece.style.left=(mirror?right-24:paper.left+24)+'px';piece.style.top=base+'px';
